@@ -154,10 +154,15 @@ class TouchModeTest {
         TouchSettings.register()
         try {
             setContent { KetvoiceShell(RecordingPlayer(), Fixtures.library(), FixtureCatalog, dark = true, navigator = remember { Navigator(Route.Settings) }, touch = true) }
+            waitForIdle()
             onNodeWithTag("page:settings").performScrollToNode(hasTestTag("choice:touch-layout"))
+            waitForIdle()
             assertTrue(onNodeWithTag("choice:touch-layout").height() >= 52.dp)
             onNodeWithTag("choice:touch-layout").performClick()
+            // The menu is a popup: wait for it (on Windows it opens a frame later than on the Linux host).
+            waitUntil(timeoutMillis = 3_000) { onAllNodesWithTag("menu:touch-layout:2").fetchSemanticsNodes().isNotEmpty() }
             onNodeWithTag("menu:touch-layout:2").performClick()
+            waitForIdle()
             assertEquals(TouchPreference.NEVER, TouchMode.preference.value)
         } finally { SettingsSections.unregister("touch"); TouchMode.setPreference(TouchPreference.AUTO) }
     }

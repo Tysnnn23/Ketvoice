@@ -208,6 +208,8 @@ private fun IsleRest(now: NowPlaying, states: PlayerStates, accent: Color, modif
             if (loading) Spinner(Modifier.size(14.dp)) else LevelBars(now.playing, accent, Modifier.size(18.dp, 14.dp))
             Spacer(Modifier.width(9.dp))
             Box(Modifier.weight(1f).testTag("lcd")) { KText(track.title, Ket27Desk.Type.footnote, color = Color.White, weight = FontWeight.SemiBold, translate = false) }
+            // Marks from features (e.g. a Ketogether room) stay visible on the pill at rest, not only under the pointer.
+            IslandMarks.all.forEach { androidx.compose.runtime.key(it.id) { it.content() } }
             Spacer(Modifier.width(8.dp))
             TimeLabel(states.positionMs, now.lengthMs, Ket27Desk.Type.caption2, Color.White.copy(alpha = .7f))
             Spacer(Modifier.width(6.dp))
