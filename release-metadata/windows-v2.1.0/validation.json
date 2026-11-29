@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "version": "2.1.0",
+  "platform": "windows",
+  "tag": "windows-v2.1.0",
+  "source_commit": "5643dbfbb586ff43da330595bdeead81984d7ec4",
+  "created_at": "2026-11-29T05:25:07.786899+00:00",
+  "build_origin": "publish-windows-release.yml on windows-latest builds the MSI from the dispatched main head; it refuses to run if desktop/, app/src/main, native/ or docs/licenses changed since source_commit",
+  "tests": {
+    "desktop_suite_local_linux": {
+      "failed": 0,
+      "commit": "5643dbf",
+      "note": "per agent: com.ketvoice.desktop.ui.* 171/171 (welcome, hover Canvas, touch branch) and 152/153 then the failing new test fixed and rerun (player branch); ketmix, canvas, platform 54 tests; merged tree: PlayerStylesTest, WelcomeTest, TouchModeTest, HoverCanvasTest, CanvasFillTest, Win21Screenshots, PlayerStyleScreenshots, Win2ShellTest, PlayerRecompositionTest 52/52",
+      "windows_ci_fixes": "runs 46218265396 (45f71bb) and 46223241017 (93c5c79) failed: SocialShellTest expected the Ketogether mark on the island at rest (now shown on the resting pill, 93c5c79); TouchModeTest opened the glass choice menu, a native popup window on Windows that the test tree cannot see (the test now checks the setting through its model, 5643dbf)"
+    },
+    "windows_ci": {
+      "workflow": "windows.yml",
+      "run_id": 46226351743,
+      "conclusion": "success",
+      "commit": "5643dbfbb586ff43da330595bdeead81984d7ec4",
+      "steps": "desktop tests with SMTC and WASAPI required, MSI packaging, silent install, Ketvoice.exe --smoke, cold-start probe, uninstall"
+    },
+    "android_ci_shared_code": {
+      "workflow": "android.yml",
+      "run_id": 46226351729,
+      "conclusion": "success",
+      "commit": "5643dbfbb586ff43da330595bdeead81984d7ec4",
+      "note": "only translations.json changed under app/ (36 new strings, \u00cele/Verre de-duplicated at merge)"
+    },
+    "performance": "PlayerRecompositionTest, recompose scopes in the whole window at 1280x800, before (2.0.2) -> Island / Glass: 20 ticks mini 780 -> 75 / 20; hover mini 1.5 s 481 -> 158 / 153; 20 ticks full 1020 -> 110 / 110; 20 ticks full with lyrics 19966 -> 2080 / 2152",
+    "new_tests": "PlayerStylesTest, PlayerRecompositionTest, PlayerStyleScreenshots, CanvasFillTest (square in every spot), WelcomeTest, HoverCanvasTest, TouchModeTest, Win21Screenshots",
+    "supabase": "no server change"
+  },
+  "ui_text_audit": "tools/audit_ui_texts.py --check: 0 unaccounted; 36 new French strings with 10 translations each",
+  "license_check": "checkNoGpl: no -gpl artifact in the runtime; FFmpeg is the JavaCPP LGPL v3 build; notices installed under app/resources/licenses; the four added fonts (Manrope, Atkinson Hyperlegible Next, Nunito, Lora) are SIL OFL 1.1, their licences shown in About; ketmix-pc-v1 models and ketvoice-align-v1 (Whisper small, MIT) reviewed in docs/licenses/ketmix-pc-models.md and docs/licenses/ketvoice-align.md, permissive code and weights; ketmix-pc-v1 models and ketvoice-align-v1 (Whisper small, MIT) reviewed in docs/licenses/ketmix-pc-models.md and docs/licenses/ketvoice-align.md, permissive code and weights",
+  "credential_scan": {
+    "findings": 0,
+    "scope": "desktop distributable built from the source tree with -PappVersion=2.1.0 (createDistributable, 211 files/archive entries, incl. the bundled Java runtime and its class-data archives); the Last.fm API key and shared secret were confirmed absent from the build and from git (they live only as Supabase edge-function secrets)",
+    "kind": "credential_patterns (tools/scan_release.py)",
+    "reviewed_false_positives": [
+      {
+        "file": "Ketvoice/lib/runtime/lib/modules",
+        "pattern": "AQ[A-Za-z0-9_-]{90,}",
+        "match_length": 1205,
+        "reason": "OpenJDK's java.util.LocaleISOData ISO-3166 country-code table, a run of capital letters; not a credential"
+      },
+      {
+        "file": "Ketvoice/lib/runtime/lib/server/classes.jsa",
+        "pattern": "AQ[A-Za-z0-9_-]{90,}",
+        "match_length": 1205,
+        "reason": "OpenJDK's java.util.LocaleISOData ISO-3166 country-code table, a run of capital letters; not a credential"
+      },
+      {
+        "file": "Ketvoice/lib/runtime/lib/server/classes_nocoops.jsa",
+        "pattern": "AQ[A-Za-z0-9_-]{90,}",
+        "match_length": 1205,
+        "reason": "OpenJDK's java.util.LocaleISOData ISO-3166 country-code table, a run of capital letters; not a credential"
+      }
+    ],
+    "findings_raw": 3
+  },
+  "models": {
+    "ketmix-stems-onnx-v1": "published 2026-11-21 as a prerelease, not latest; assets match tools/stems/expected-onnx.sha256",
+    "beat_model": "downloaded on request from ketmix-beat-v1's pinned source with SHA-256 c462b064\u2026aea",
+    "ketmix-pc-v1": "published 2026-11-25 as a prerelease, not latest; assets (ketmix-beat-final0, ketmix-voice-melroformer, ketmix-key-skey, ketmix-sound-clap-int8) match tools/models/expected-pc.sha256; downloaded on request, checked before use",
+    "ketvoice-align-v1": "published 2026-11-25 as a prerelease, not latest; encoder 4e0c362d\u202645a6, decoder 5882e594\u2026ce5a, vocab b34b360d\u2026a126 match tools/models/expected-align.sha256"
+  },
+  "release_policy": {
+    "make_latest": false,
+    "reason": "the Android in-app updater and the website read the latest release (v9.1.2)"
+  },
+  "publication_override": {
+    "authorized_by_user": true,
+    "kind": "standing_authorization",
+    "user_statement": "J'autorise TOUT devient maintenant une r\u00e8gle.",
+    "user_statement_date": "2026-11-14",
+    "owner_request": "Windows 2.1.0 (2026-11-29): owner picked mock-ups 4 (Ile) and 1 (Verre), improved, with the choice in a PC welcome flow better than the Android onboarding; no 9:16 portrait Canvas on PC, Canvas in the cover's place, Canvas on hover in the catalogue; touch layout detected when Windows goes to tablet mode",
+    "recorded_in": "AGENTS.md",
+    "reason": "The owner made publishing validated versions without device testing a standing rule.",
+    "scope": "installation and use on the owner's own Windows computer"
+  },
+  "not_validated": [
+    "No person has installed or used 2.1.0 on a real Windows PC; only the GitHub windows-latest runner installed it silently, ran --smoke and the start-up probe, and uninstalled it.",
+    "Frame rate and smoothness at 60/144 Hz, Canvas decode cost on real videos, 150 % DPI, glass translucency of popups.",
+    "Tablet posture detection and real touch input on a 2-in-1 (Java may report fingers as mouse events; then only tablet posture or the Always setting turns the touch layout on).",
+    "Hover Canvas with real Canvas files (only the test video).",
+    "The MSI is not code-signed; Windows SmartScreen will warn about an unknown publisher.",
+    "Independent code review."
+  ],
+  "known_limitations": [
+    "Album and playlist track lists have no cover in their rows, so they show no hover Canvas.",
+    "No light/dark/system theme choice on Windows: the window follows Windows.",
+    "The phone is only reachable for phone control while its app is open or playing."
+  ],
+  "canonical_banner_sha256": "ddc0e2c1270027f4b9dd92254374b79727ae9eaf8914e418b52e23c5b39b5966",
+  "features_2_1_0": {
+    "players": "Ile (top pill morphing into the full player) and Verre (bottom glass bar, artwork + lyrics full player), chosen in the welcome screens or Settings, switching live",
+    "canvas": "square in the cover's place everywhere on PC, plays on hover in the catalogue (one at a time, decoded at thumbnail size)",
+    "welcome": "7 pages (welcome, account by QR, player style with live previews, look, Ketmix, connections, done); updating users see only the style page once",
+    "touch": "tablet posture (slate metric, Windows 10 tablet mode), touch input and a setting switch a touch layout: 44 dp targets, taller rows, tap/long-press for hover actions, drag scrolling, edge swipe back; players: tap to expand, swipe to change track or close",
+    "performance": "player recompositions per tick about ten times lower"
+  }
+}
