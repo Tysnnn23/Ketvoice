@@ -2,6 +2,7 @@ package com.ketvoice.desktop.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -173,10 +174,11 @@ private fun TopTracks(r: LiveStats.Result) {
     val player = LocalPlayer.current
     val tracks = r.tracks.map { it.track }
     r.tracks.forEachIndexed { i, row ->
-        Row(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(8.dp)).clickable { player.playQueue(tracks, i) }
+        val (source, hovered) = rememberHover()
+        Row(Modifier.fillMaxWidth().height(TouchSizes.row(48.dp, 56.dp)).clip(RoundedCornerShape(8.dp)).hoverable(source).clickable { player.playQueue(tracks, i) }
             .padding(horizontal = 4.dp).testTag("stats-track:$i"), verticalAlignment = Alignment.CenterVertically) {
             KText("${i + 1}", Ket27Desk.Type.subheadline, Modifier.width(24.dp), color = ket.secondary, translate = false)
-            Artwork(CoverSources.track(row.track), 36.dp, radius = 6.dp)
+            Artwork(CoverSources.track(row.track), 36.dp, radius = 6.dp, canvas = row.track, hovered = hovered)
             Spacer(Modifier.width(10.dp))
             Column(Modifier.weight(1f)) {
                 KText(row.track.title, Ket27Desk.Type.subheadline, weight = FontWeight.Medium, translate = false)

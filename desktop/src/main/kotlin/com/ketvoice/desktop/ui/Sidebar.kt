@@ -199,8 +199,9 @@ private fun SearchField(focus: FocusRequester, onFocus: (Boolean) -> Unit) {
     val ket = LocalKet.current
     val search = LocalSearch.current
     val nav = LocalNavigator.current
-    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 10.dp).fillMaxWidth().height(34.dp)
-        .clip(RoundedCornerShape(17.dp)).background(ket.fill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    val h = TouchSizes.of(34.dp, 44.dp)
+    Row(Modifier.padding(start = 12.dp, end = 12.dp, top = 14.dp, bottom = 10.dp).fillMaxWidth().height(h)
+        .clip(RoundedCornerShape(h / 2)).background(ket.fill).padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(KetIcons.Search, null, Modifier.size(14.dp), tint = ket.secondary)
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f)) {
@@ -220,7 +221,7 @@ private fun SearchField(focus: FocusRequester, onFocus: (Boolean) -> Unit) {
 private fun SearchButton() {
     val nav = LocalNavigator.current
     Box(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), contentAlignment = Alignment.Center) {
-        KetIconButton(KetIcons.Search, "Rechercher", { nav.root(Route.Search) }, Modifier.testTag("search-button"), size = 40.dp, glyph = 18.dp)
+        KetIconButton(KetIcons.Search, "Rechercher", { nav.root(Route.Search) }, Modifier.testTag("search-button"), size = TouchSizes.of(40.dp, 48.dp), glyph = 18.dp)
     }
 }
 
@@ -257,13 +258,13 @@ private fun SideRow(icon: ImageVector?, label: String, key: String, tag: String,
     DisposableEffect(key) { onDispose { lens.rows.remove(key) } }
     LaunchedEffect(hovered) { if (hovered) lens.hovered = key else if (lens.hovered == key) lens.hovered = null }
     val zoom by animateFloatAsState(if (hovered && !Motion.reduced) LensMath.ZOOM else 1f, spring(dampingRatio = .55f, stiffness = 500f))
-    val row = modifier.fillMaxWidth().height(38.dp)
+    val row = modifier.fillMaxWidth().height(TouchSizes.row(38.dp, 48.dp))
         .onGloballyPositioned { c -> lens.area?.takeIf { it.isAttached }?.let { a -> lens.rows[key] = a.localBoundingBoxOf(c) } }
         .clip(RoundedCornerShape(12.dp))
         .background(if (dropHover) ket.accent.copy(alpha = .22f) else Color.Transparent)
         .hoverable(source).clickable(interactionSource = source, indication = null, onClick = onClick).focusRing(source, RoundedCornerShape(12.dp)).testTag(tag)
     val content: @Composable () -> Unit = {
-        if (leading != null) leading() else if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = if (selected) ket.accent else ket.label.copy(alpha = .82f))
+        if (leading != null) leading() else if (icon != null) Icon(icon, null, Modifier.size(TouchSizes.of(18.dp, 21.dp)), tint = if (selected) ket.accent else ket.label.copy(alpha = .82f))
     }
     if (icons) {
         Tooltip(label) {

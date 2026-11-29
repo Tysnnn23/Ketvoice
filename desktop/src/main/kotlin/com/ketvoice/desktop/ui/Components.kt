@@ -128,6 +128,8 @@ fun KetIconButton(icon: ImageVector, label: String, onClick: () -> Unit, modifie
     val hovered by source.collectIsHoveredAsState()
     val click by rememberUpdatedState(onClick)
     var pressed by remember { mutableStateOf(false) }
+    // Windows 2.1: at least 44 dp under a finger in the touch layout.
+    val size = TouchSizes.target(size)
     // A press sinks it, the release bounces it back; under the pointer the glyph swells a little, as through a drop.
     val scale by animateFloatAsState(if (pressed) .86f else 1f, Motion.pressSpring(pressed))
     val lens by animateFloatAsState(if (hovered && enabled && !Motion.reduced) 1.12f else 1f,
@@ -165,7 +167,7 @@ fun CapsuleButton(label: String, icon: ImageVector?, onClick: () -> Unit, filled
     var pressed by remember { mutableStateOf(false) }
     val scale by animateFloatAsState(if (pressed) .94f else 1f, Motion.pressSpring(pressed))
     Row(
-        modifier.magnetic(.12f, 3f).height(40.dp).widthIn(min = 128.dp).graphicsLayer { scaleX = scale; scaleY = scale }
+        modifier.magnetic(.12f, 3f).height(TouchSizes.of(40.dp, 48.dp)).widthIn(min = 128.dp).graphicsLayer { scaleX = scale; scaleY = scale }
             .clip(RoundedCornerShape(20.dp))
             .background(if (hovered) bg.copy(alpha = (bg.alpha * .85f)) else bg)
             .hoverable(source)

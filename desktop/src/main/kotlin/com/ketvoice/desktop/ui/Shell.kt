@@ -72,6 +72,8 @@ fun KetvoiceShell(
     /** How the glass surfaces draw ([com.ketvoice.desktop.ui.glass.GlassPolicy]); the window passes its own. */
     glassMode: GlassMode = GlassMode.LIQUID,
     shell: ShellState = remember { ShellState(initialPanel.tab, initialFullPlayer, sidebarWidth = initialSidebar) },
+    /** Windows 2.1: the touch layout forced on or off (tests); null follows [TouchMode.active]. */
+    touch: Boolean? = null,
 ) {
     val content: @Composable () -> Unit = {
         val search = remember { SearchState().apply { query = initialQuery } }
@@ -84,7 +86,7 @@ fun KetvoiceShell(
             LocalPlayer provides player, LocalLibrary provides library, LocalCatalog provides catalog,
             LocalNavigator provides navigator, LocalSearch provides search, LocalMenu provides menu,
             LocalTrackDrag provides drag, LocalTrackActions provides actions, LocalShell provides shell, LocalGlassMode provides glassMode,
-        ) { ShellLayout() }
+        ) { ProvideTouchLayout(touch) { ShellLayout() } }
     }
     if (dark == null) KetDesktopTheme(glass = glass, content = content) else KetDesktopTheme(dark, glass, content)
 }
@@ -118,14 +120,16 @@ private fun ShellLayout() {
         override fun toggleQueue() { if (shell.fullPlayer) QueueSheet.open.value = !QueueSheet.open.value else shell.toggle("queue") }
         override fun closeSheet(): Boolean = if (shell.fullPlayer && QueueSheet.open.value) { QueueSheet.open.value = false; true } else false
     }
-    fun onKey(e: KeyEvent): Boolean = if (com.ketvoice.desktop.ketmix.KetmixStudioDesk.request.value != null) StudioKeys.handle(e)
+    fun onKey(e: KeyEvent): Boolean = if (Welcome.showing) Welcome.key(e) // Windows 2.1: the welcome screens have the keyboard
+        else if (com.ketvoice.desktop.ketmix.KetmixStudioDesk.request.value != null) StudioKeys.handle(e)
         else if (LyricsEditorDesk.request.value != null) LyricsEditorKeys.handle(e)
         else Shortcuts.handle(e, player, actions, keys)
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(ket.window).onPreviewKeyEvent(::onKey).focusRequester(rootFocus).focusable().testTag("shell")) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(ket.window).onPreviewKeyEvent(::onKey).focusRequester(rootFocus).focusable()
+        .touchSignals().edgeSwipeBack(nav).testTag("shell")) {
         val window = maxWidth
         val icons = ShellMetrics.collapsed(window)
-        val sidebar = ShellMetrics.sidebar(window, shell.sidebarWidth)
+        val sidebar = ShellMetrics.sidebar(window, shell.sidebarWidth, LocalTouchMode.current)
         val panelOpen = shell.panel != null
         val panelWidth = ShellMetrics.panel(window, shell.panelWidth)
         val motion = if (Motion.reduced) androidx.compose.animation.core.snap() else spring<Dp>(dampingRatio = .86f, stiffness = 360f)
@@ -147,6 +151,7 @@ private fun ShellLayout() {
                     RightPanel(backdrop, panelWidth, panelOpen)
                     PlayerLayer(backdrop, window, insets)
                     DragChip()
+                    EdgeSwipeHint()
                 }
             }
         }

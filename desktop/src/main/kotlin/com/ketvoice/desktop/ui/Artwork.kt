@@ -218,10 +218,14 @@ fun rememberCoverColors(url: String?): Pair<Color, Color>? {
     return Color(result.background) to Color(result.base)
 }
 
-/** A cover: rounded, a soft shadow when [shadow] is set, a quiet placeholder while it loads. */
+/**
+ * A cover: rounded, a soft shadow when [shadow] is set, a quiet placeholder while it loads. With [canvas] (a title) or
+ * [canvasAlbum], the cover plays that Canvas in its place while [hovered] (Windows 2.1, [HoverCanvasLayer]).
+ */
 @Composable
 fun Artwork(url: String?, size: Dp?, modifier: Modifier = Modifier, radius: Dp = Ket27Desk.Radius.thumb,
-            circle: Boolean = false, shadow: Dp = 0.dp) {
+            circle: Boolean = false, shadow: Dp = 0.dp, canvas: com.ketvoice.app.data.Track? = null, canvasAlbum: AlbumRef? = null,
+            hovered: Boolean = false) {
     val ket = LocalKet.current
     val shape: Shape = if (circle) CircleShape else RoundedCornerShape(radius)
     val sized = if (size != null) modifier.size(size) else modifier.fillMaxWidth().aspectRatio(1f)
@@ -234,5 +238,6 @@ fun Artwork(url: String?, size: Dp?, modifier: Modifier = Modifier, radius: Dp =
         if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
         else com.ketvoice.app.ui.common.Icon(KetIcons.Music, null, tint = ket.tertiary,
             modifier = Modifier.size(((size ?: 120.dp) * .34f).coerceIn(14.dp, 64.dp)))
+        if (!circle && (canvas != null || canvasAlbum != null)) HoverCanvasLayer(canvas, canvasAlbum, hovered, pixelsOf(size ?: maxOf(maxWidth, maxHeight)))
     }
 }

@@ -45,7 +45,10 @@ import com.ketvoice.app.ui.motion.Motion
 import com.ketvoice.desktop.ui.theme.Ket27Desk
 import com.ketvoice.desktop.ui.theme.LocalKet
 
-/** Context menu, double-click to play and drag onto a playlist, shared by every title row. */
+/**
+ * Context menu, double-click to play and drag onto a playlist, shared by every title row. In the touch layout (Windows
+ * 2.1) a tap plays, a long press opens the menu, and a drag scrolls the list instead of carrying the title.
+ */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun Modifier.trackInteractions(track: Track, list: List<Track>, index: Int, onSelect: () -> Unit = {}, extraMenu: List<MenuItem> = emptyList()): Modifier {
@@ -53,8 +56,11 @@ fun Modifier.trackInteractions(track: Track, list: List<Track>, index: Int, onSe
     val menu = LocalMenu.current
     val drag = LocalTrackDrag.current
     val library = LocalLibrary.current
+    val items = { actions.menu(track) { actions.play(list, index) } + extraMenu }
+    if (LocalTouchMode.current) return this.contextMenu(menu) { onSelect(); items() }
+        .tapOrHold({ onSelect(); actions.play(list, index) }, menu, items)
     return this
-        .contextMenu(menu) { onSelect(); actions.menu(track) { actions.play(list, index) } + extraMenu }
+        .contextMenu(menu) { onSelect(); items() }
         .draggableTrack(track, drag) { id, t -> library.addToPlaylist(id, t) }
         .combinedClickable(onClick = onSelect, onDoubleClick = { actions.play(list, index) })
 }
@@ -78,8 +84,9 @@ fun NumberedTrackRow(track: Track, list: List<Track>, index: Int, showArtist: Bo
     val actions = LocalTrackActions.current
     val menu = LocalMenu.current
     val playing = isCurrent(track)
+    val touch = LocalTouchMode.current
     Row(
-        modifier.fillMaxWidth().height(Ket27Desk.Metrics.trackRow).clip(RoundedCornerShape(Ket27Desk.Radius.row))
+        modifier.fillMaxWidth().height(TouchSizes.row(Ket27Desk.Metrics.trackRow, 56.dp)).clip(RoundedCornerShape(Ket27Desk.Radius.row))
             .background(if (hovered) ket.hover else Color.Transparent)
             .hoverable(source).trackInteractions(track, list, index, extraMenu = extraMenu).padding(horizontal = 12.dp).testTag("track:${track.id}"),
         verticalAlignment = Alignment.CenterVertically,
@@ -102,8 +109,8 @@ fun NumberedTrackRow(track: Track, list: List<Track>, index: Int, showArtist: Bo
         if (liked.any { it.id == track.id }) Icon(Ket27Glyphs.HeartFilled, null, Modifier.padding(horizontal = 8.dp).size(13.dp), tint = accent)
         KText(formatTime(track.durationMs), Ket27Desk.Type.subheadline, Modifier.width(52.dp), color = ket.secondary, translate = false)
         val at = androidx.compose.runtime.remember { arrayOf(androidx.compose.ui.geometry.Offset.Zero) }
-        Box(Modifier.size(28.dp).onGloballyPositioned { at[0] = it.positionInWindow() }) {
-            if (hovered) KetIconButton(KetIcons.More, "Plus d'options", {
+        Box(Modifier.size(TouchSizes.target(28.dp)).onGloballyPositioned { at[0] = it.positionInWindow() }, contentAlignment = Alignment.Center) {
+            if (hovered || touch) KetIconButton(KetIcons.More, "Plus d'options", {
                 menu.open(actions.menu(track) { actions.play(list, index) } + extraMenu, androidx.compose.ui.unit.IntOffset(at[0].x.toInt() - 200, at[0].y.toInt() + 30))
             }, size = 28.dp, glyph = 16.dp, modifier = Modifier.testTag("more:${track.id}"))
         }
@@ -126,12 +133,12 @@ fun CompactTrackRow(track: Track, list: List<Track>, index: Int, modifier: Modif
     val actions = LocalTrackActions.current
     val playing = isCurrent(track)
     Row(
-        modifier.height(Ket27Desk.Metrics.compactRow).clip(RoundedCornerShape(Ket27Desk.Radius.row)).background(if (hovered) ket.hover else Color.Transparent)
+        modifier.height(TouchSizes.row(Ket27Desk.Metrics.compactRow, 64.dp)).clip(RoundedCornerShape(Ket27Desk.Radius.row)).background(if (hovered) ket.hover else Color.Transparent)
             .hoverable(source).trackInteractions(track, list, index).padding(horizontal = 8.dp).testTag("track:${track.id}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            Artwork(CoverSources.track(track), 42.dp, radius = 6.dp)
+            Artwork(CoverSources.track(track), 42.dp, radius = 6.dp, canvas = track, hovered = hovered)
             if (hovered) Box(Modifier.size(42.dp).clip(RoundedCornerShape(6.dp)).background(Color.Black.copy(alpha = .35f))
                 .androidxClickable { actions.play(list, index) }, contentAlignment = Alignment.Center) {
                 Icon(KetIcons.Play, null, Modifier.size(16.dp), tint = Color.White)
@@ -168,16 +175,17 @@ fun TrackColumns(tracks: List<Track>, columns: Int = 3, rows: Int = 4) {
 /** A cover with its title and artist; Play appears on hover. */
 @Composable
 fun AlbumCard(album: AlbumRef, width: Dp, onOpen: () -> Unit, onPlay: (() -> Unit)? = null, subtitle: String = album.artist,
-              menu: (() -> List<MenuItem>)? = null, shared: Boolean = true, art: (@Composable () -> Unit)? = null) {
+              menu: (() -> List<MenuItem>)? = null, shared: Boolean = true, art: (@Composable () -> Unit)? = null, canvas: Track? = null) {
     val ket = LocalKet.current
     val (source, hovered) = rememberHover()
     val lift by animateFloatAsState(if (hovered) 1.03f else 1f,
         if (Motion.reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(dampingRatio = .6f, stiffness = 420f))
     val menuState = LocalMenu.current
     Column(Modifier.width(width).hoverable(source).then(if (menu != null) Modifier.contextMenu(menuState, menu) else Modifier).testTag("album:${album.title}")) {
-        Box(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }.androidxClickable(onOpen)) {
+        // A long press opens the menu in the touch layout (the play button and the right click need a pointer).
+        Box(Modifier.graphicsLayer { scaleX = lift; scaleY = lift }.tapOrHold(onOpen, menuState, menu.takeIf { LocalTouchMode.current })) {
             if (art != null) art() else Artwork(CoverSources.album(album), width, if (shared) Modifier.sharedCover(SharedMotion.albumKey(album)) else Modifier, radius = Ket27Desk.Radius.artwork,
-                shadow = if (hovered) 18.dp else 4.dp)
+                shadow = if (hovered) 18.dp else 4.dp, canvas = canvas, canvasAlbum = album.takeIf { canvas == null }, hovered = hovered)
             if (hovered && onPlay != null) Box(Modifier.align(Alignment.BottomStart).padding(10.dp).size(34.dp)
                 .shadow(4.dp, CircleShape).clip(CircleShape).background(ket.accent).androidxClickable(onPlay), contentAlignment = Alignment.Center) {
                 Icon(KetIcons.Play, null, Modifier.size(15.dp), tint = Color.White)
@@ -212,7 +220,8 @@ fun AlbumShelf(albums: List<AlbumRef>, onPlay: ((AlbumRef) -> Unit)? = null, con
     val catalog = LocalCatalog.current
     val actions = LocalTrackActions.current
     fun items(a: AlbumRef) = actions.collectionMenu { catalog.album(a)?.tracks.orEmpty() }
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(Ket27Desk.Space.l), contentPadding = contentPadding) {
+    val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyRow(Modifier.touchDragScroll(shelf, horizontal = true), state = shelf, horizontalArrangement = Arrangement.spacedBy(Ket27Desk.Space.l), contentPadding = contentPadding) {
         items(albums, key = { it.title + "|" + it.artist + "|" + it.id }) { a ->
             AlbumCard(a, 176.dp, onOpen = { nav.push(Route.Album(a)) }, onPlay = { onPlay?.invoke(a) ?: items(a).first().action() },
                 subtitle = listOfNotNull(a.year, a.artist.takeIf { a.year == null }).joinToString(" · "), menu = { items(a) })
@@ -225,11 +234,12 @@ fun AlbumShelf(albums: List<AlbumRef>, onPlay: ((AlbumRef) -> Unit)? = null, con
 fun TrackShelf(tracks: List<Track>, width: Dp = 176.dp, contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
     val nav = LocalNavigator.current
     val actions = LocalTrackActions.current
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(Ket27Desk.Space.l), contentPadding = contentPadding) {
+    val shelf = androidx.compose.foundation.lazy.rememberLazyListState()
+    LazyRow(Modifier.touchDragScroll(shelf, horizontal = true), state = shelf, horizontalArrangement = Arrangement.spacedBy(Ket27Desk.Space.l), contentPadding = contentPadding) {
         itemsIndexed(tracks, key = { _, t -> t.id }) { i, t ->
             Box(Modifier.trackInteractions(t, tracks, i)) {
                 AlbumCard(AlbumRef(t.albumId, t.title, t.artist, CoverSources.track(t)), width,
-                    onOpen = { actions.play(tracks, i) }, onPlay = { actions.play(tracks, i) }, shared = false)
+                    onOpen = { actions.play(tracks, i) }, onPlay = { actions.play(tracks, i) }, shared = false, canvas = t)
             }
         }
     }
