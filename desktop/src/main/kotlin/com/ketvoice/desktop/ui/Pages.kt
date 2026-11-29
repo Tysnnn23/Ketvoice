@@ -430,6 +430,8 @@ fun SettingsPage() {
         item { KetmixPowerSection() }
         extraSettings("Séparation des voix")
         item("h:Lecteur") { SectionHeader("Lecteur") }
+        // Windows 2.1: the Île or the Verre, with a live picture of each (PlayerStyleSettings.kt).
+        item("h:Style du lecteur") { PlayerStyleChooser() }
         item {
             SettingsCard {
                 ToggleRow("Activer les Canvas vidéo", AppSettings.animatedArtwork.value, "canvas-player") { AppSettings.animatedArtwork.value = it }

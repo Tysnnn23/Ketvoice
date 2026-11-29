@@ -46,7 +46,7 @@ import kotlin.test.assertTrue
 class WinLookTest {
     private val out = File("build/desktop-ui-preview").apply { mkdirs() }
 
-    @AfterTest fun tearDown() { PlayerFullScreen.on.value = false; FullPlayerLyrics.shown.value = false }
+    @AfterTest fun tearDown() { PlayerFullScreen.on.value = false; FullPlayerLyrics.shown.value = true }
 
     // ── Verre Windows 11 ──
 

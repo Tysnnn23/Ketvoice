@@ -124,6 +124,9 @@ class RecordingPlayer : PlayerControls {
     override fun setShuffle(on: Boolean) { calls += "shuffle:$on"; _state.value = _state.value.copy(shuffle = on) }
     override fun setRepeat(one: Boolean, all: Boolean) { calls += "repeat:$one,$all"; _state.value = _state.value.copy(repeatOne = one, repeatAll = all) }
 
+    /** The engine's position poll (Player's ticker). */
+    fun tick(ms: Long) { _state.value = _state.value.copy(positionMs = ms) }
+
     /** A queue on its fourth title, a minute in, lossless. */
     fun playing(): RecordingPlayer = apply {
         val q = Fixtures.albumTracks(0)

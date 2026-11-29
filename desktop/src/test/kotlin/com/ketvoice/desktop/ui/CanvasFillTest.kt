@@ -3,13 +3,11 @@ package com.ketvoice.desktop.ui
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.runComposeUiTest
-import androidx.compose.ui.unit.dp
 import com.ketvoice.app.data.AppSettings
 import com.ketvoice.app.data.CanvasRepo
 import com.ketvoice.app.data.Frame
@@ -27,7 +25,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** The Canvas in the full player fills its place edge to edge, sharp, framed and switched as the Studio says. */
+/** The Canvas in the players fills the cover's square edge to edge, sharp, framed and switched as the Studio says. */
 @OptIn(ExperimentalTestApi::class)
 class CanvasFillTest {
     @AfterTest fun tearDown() {
@@ -41,21 +39,12 @@ class CanvasFillTest {
         assertEquals(1440, CanvasSizing.step(1300))
         assertEquals(2160, CanvasSizing.step(2160))
         assertEquals(3840, CanvasSizing.step(9000))
-        assertEquals(360, CanvasSizing.step(10))
+        // A mini player's cover decodes small (Windows 2.1).
+        assertEquals(128, CanvasSizing.step(10))
+        assertEquals(256, CanvasSizing.step(220))
         assertTrue(CanvasSizing.cubic(2f)); assertFalse(CanvasSizing.cubic(1f)); assertFalse(CanvasSizing.cubic(.5f))
         assertEquals(CanvasSizing.UPRIGHT, CanvasSizing.shape(null, null))
         assertEquals(.5f, CanvasSizing.shape(.5f, null))
-    }
-
-    @Test fun theCanvasColumnTakesTheShapeOfTheCanvasWithinTheWindow() {
-        // 2560 × 1440, an upright Canvas: wider than its natural 810 (a third of the screen at least), never a strip.
-        assertEquals(2560f * CanvasArea.MIN_SHARE, CanvasArea.widthDp(2560f, 1440f, 9f / 16f, lyrics = true), .01f)
-        // A square Canvas with the lyrics: half the window; without them, all but the controls.
-        assertEquals(1280f, CanvasArea.widthDp(2560f, 1440f, 1f, lyrics = true), .01f)
-        assertEquals(1440f, CanvasArea.widthDp(2560f, 1440f, 1f, lyrics = false), .01f)
-        assertEquals(2560f - CanvasArea.CONTROLS_DP, CanvasArea.widthDp(2560f, 1440f, 16f / 9f, lyrics = false), .01f)
-        // Unknown shape: upright.
-        assertEquals(CanvasArea.widthDp(1920f, 1080f, 9f / 16f, true), CanvasArea.widthDp(1920f, 1080f, null, true), .01f)
     }
 
     @Test fun thePlayersOwnSayWinsOverTheAlbumPage() {
@@ -85,34 +74,39 @@ class CanvasFillTest {
         assertTrue(StudioContent.Plan.soon(now, now - StudioContent.SOON_MS)); assertFalse(StudioContent.Plan.soon(now, now - 1_000L))
     }
 
-    @Test fun theFullPlayersCanvasFillsItsColumnEdgeToEdge() = runComposeUiTest {
+    /**
+     * Windows 2.1 (owner rule): in both player styles, mini and full, the Canvas takes the cover's square and fills it
+     * edge to edge; nothing is shown as a 9:16 portrait.
+     */
+    @Test fun theCanvasTakesTheCoversSquareInEveryPlayer() {
         Fixtures.installCovers()
         AppSettings.reduceAnimations.value = true
         AppSettings.animatedArtwork.value = true
-        FullPlayerLyrics.shown.value = true
         CanvasRepo.reset(android.content.Context(File("build/test-data/canvas-fill-${System.nanoTime()}")))
         CanvasRepo.lookup = { KetvoiceApi.CanvasResult("https://canvas.example/${it.id}.mp4", "fill-${it.albumId}") }
         CanvasRepo.fetchFile = { _, dest, _ -> CanvasFixtures.video().copyTo(dest, overwrite = true) }
         val t = Fixtures.albumTracks(0)[3]
         runBlocking { CanvasRepo.resolve(t); CanvasRepo.ensurePoster(CanvasRepo.localPath(t.id)!!) }
         try {
-            setContent {
-                CompositionLocalProvider(LocalLyricsFeed provides remember { FixedLyricsFeed() }) {
-                    KetvoiceShell(RecordingPlayer().playing().apply { toggle() }, Fixtures.library(), FixtureCatalog, dark = true, initialFullPlayer = true)
+            for (style in PlayerStyle.entries) for (full in listOf(false, true)) runComposeUiTest {
+                PlayerStylePrefs.set(style)
+                setContent {
+                    CompositionLocalProvider(LocalLyricsFeed provides remember { FixedLyricsFeed() }) {
+                        KetvoiceShell(RecordingPlayer().playing().apply { toggle() }, Fixtures.library(), FixtureCatalog, dark = true, initialFullPlayer = full)
+                    }
                 }
+                val art = if (full) "full-art" else "lcd-artwork"
+                waitUntil(timeoutMillis = 10_000) { onAllNodes(hasTestTag("art-canvas") and hasAnyAncestor(hasTestTag(art)), useUnmergedTree = true)
+                    .fetchSemanticsNodes().isNotEmpty() }
+                val box = onAllNodes(hasTestTag(art), useUnmergedTree = true)[0].getBoundsInRoot()
+                assertEquals(box.right - box.left, box.bottom - box.top, "$style full=$full: the artwork is square ($box)")
+                val canvas = onAllNodes(hasTestTag("art-canvas") and hasAnyAncestor(hasTestTag(art)), useUnmergedTree = true)[0].getBoundsInRoot()
+                assertEquals(box, canvas, "$style full=$full: the Canvas fills the cover's square")
+                onAllNodes(hasTestTag("canvas-poster") and hasAnyAncestor(hasTestTag(art)), useUnmergedTree = true)[0].assertExists()
+                // The portrait column of 2.0 is gone.
+                onAllNodes(hasTestTag("full-canvas-area"), useUnmergedTree = true).assertCountEquals(0)
+                onAllNodes(hasTestTag("filled-canvas") and hasAnyAncestor(hasTestTag("full-player") or hasTestTag("bar")), useUnmergedTree = true).assertCountEquals(0)
             }
-            waitUntil(timeoutMillis = 10_000) { onAllNodes(hasTestTag("full-canvas-area")).fetchSemanticsNodes().isNotEmpty() }
-            val root = onRoot().getBoundsInRoot()
-            val area = onNodeWithTag("full-canvas-area").getBoundsInRoot()
-            assertEquals(root.top, area.top); assertEquals(root.bottom, area.bottom)
-            assertEquals(root.left, area.left)
-            assertTrue(area.right - area.left >= (root.right - root.left) * CanvasArea.MIN_SHARE - 1.dp, "column ${area.right - area.left}")
-            // The Canvas covers its whole column: at least as wide and as tall, never inside it with bars.
-            val inArea = hasAnyAncestor(hasTestTag("full-canvas-area"))
-            val fill = onNode(hasTestTag("canvas-fill") and inArea, useUnmergedTree = true).getBoundsInRoot()
-            assertTrue(fill.left <= area.left && fill.top <= area.top && fill.right >= area.right && fill.bottom >= area.bottom,
-                "canvas $fill in $area")
-            onNode(hasTestTag("canvas-poster") and inArea, useUnmergedTree = true).assertExists()
-        } finally { FullPlayerLyrics.shown.value = false }
+        } finally { PlayerStylePrefs.set(PlayerStyle.ISLAND) }
     }
 }

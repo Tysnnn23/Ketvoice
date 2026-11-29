@@ -78,7 +78,7 @@ class CascadeScreenshots {
                 both("player-canvas", Route.Home, full = true)
                 both("album-motion", Route.Album(Fixtures.refs[1]))
             }
-        } finally { AppSettings.lyricsRomanization.value = false; FullPlayerLyrics.shown.value = false }
+        } finally { AppSettings.lyricsRomanization.value = false; FullPlayerLyrics.shown.value = true }
         assertTrue(File(out, "player-canvas-dark.png").length() > 10_000)
     }
 }

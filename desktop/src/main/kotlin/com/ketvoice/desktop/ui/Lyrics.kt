@@ -44,6 +44,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.runtime.derivedStateOf
+import kotlinx.coroutines.flow.collectLatest
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -141,19 +145,27 @@ internal fun deskSungInk(mode: Int, full: Boolean, label: Color, accent: Color, 
 /** The two looks of Cascade: the right panel (follows the theme) and the full player (white on the cover's light). */
 enum class LyricsLook(val size: Int, val lineHeight: Int, val gap: Int) { Panel(22, 29, 16), Full(34, 43, 24) }
 
-/** The time the lyrics follow: the player's position, carried on frame by frame between its ticks while it plays. */
+/**
+ * The time the lyrics follow: the player's position, carried on frame by frame between its ticks while it plays.
+ * Windows 2.1: the caller does not recompose with the ticks (the position is read in the effect, not in composition);
+ * only what reads the returned clock follows it, and paused it rests (no frame is asked).
+ */
 @Composable
 internal fun rememberLyricsClock(): androidx.compose.runtime.State<Long> {
-    val player = LocalPlayer.current
-    val state by player.state.collectAsState()
-    val clock = remember { mutableLongStateOf(state.positionMs) }
-    LaunchedEffect(state.positionMs, state.isPlaying, state.current?.id) {
-        val base = state.positionMs
-        clock.longValue = base
-        if (!state.isPlaying) return@LaunchedEffect
-        val start = withFrameNanos { it }
-        // The next tick comes within a quarter second; never run on more than a second past the last one.
-        while (true) withFrameNanos { clock.longValue = base + ((it - start) / 1_000_000).coerceAtMost(1_000) }
+    val states = playerStates()
+    val clock = remember { mutableLongStateOf(states.position.value) }
+    LaunchedEffect(states) {
+        snapshotFlow { states.now.value.playing to states.now.value.track?.id }.collectLatest { (playing, _) ->
+            if (!playing) { snapshotFlow { states.position.value }.collect { clock.longValue = it }; return@collectLatest }
+            var base = Long.MIN_VALUE; var at = 0L
+            // One callback for the whole loop; the next tick comes within a quarter second, never run on more than a second past it.
+            val onFrame: (Long) -> Unit = { t ->
+                val position = states.position.value
+                if (position != base) { base = position; at = t }
+                clock.longValue = base + ((t - at) / 1_000_000).coerceAtMost(1_000)
+            }
+            while (true) withFrameNanos(onFrame)
+        }
     }
     return clock
 }
@@ -196,8 +208,10 @@ fun CascadeLyrics(track: Track, look: LyricsLook, modifier: Modifier = Modifier)
     val offsets by LyricsOffsets.values.collectAsState()
     val offset = offsets[LyricsOffsets.key(track.id)] ?: 0
     val clock = rememberLyricsClock()
-    val now = LyricsOffsets.adjustedPosition(clock.value, offset)
-    val active = lyrics.indexAt(now)
+    // Windows 2.1: the clock runs every frame; the list recomposes only when the sung line changes, and the word fill,
+    // the held notes and the intro dots read the time where they draw.
+    val now: () -> Long = remember(offset) { { LyricsOffsets.adjustedPosition(clock.value, offset) } }
+    val active by remember(lyrics, now) { derivedStateOf { lyrics.indexAt(now()) } }
     val across = remember(lyrics.lines, track.title, track.artist) { LyricsDuet.sides(lyrics.lines, track.title, track.artist) }
     val romanizationOn = AppSettings.lyricsRomanization.value
     val romanized by produceState<List<String?>>(emptyList(), lyrics.lines, romanizationOn) {
@@ -241,6 +255,9 @@ fun CascadeLyrics(track: Track, look: LyricsLook, modifier: Modifier = Modifier)
             val viewport = with(LocalDensity.current) { maxHeight.toPx() }
             LaunchedEffect(active, following, lyrics.lines, viewport) {
                 if (!following) return@LaunchedEffect
+                // This effect starts inside a measure pass (BoxWithConstraints composes while it measures); a jump of
+                // the list there remeasures the window inside its own measure and throws. Wait for the next frame.
+                withFrameNanos { }
                 val index = LyricsMotion.targetIndex(active, lyrics.isTimed)
                 val anchor = -(viewport * .22f).toInt()
                 val item = list.layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }
@@ -333,7 +350,7 @@ private fun rememberLineBlur(distance: Int, timed: Boolean, browsing: Boolean, r
         if (reduced) snap() else tween(LyricsBlur.FADE_MS), label = "lyric-blur")
 
 @Composable
-private fun LyricLineView(line: MusicApi.LyricLine, index: Int, active: Int, current: Boolean, timed: Boolean, now: Long, look: LyricsLook,
+private fun LyricLineView(line: MusicApi.LyricLine, index: Int, active: Int, current: Boolean, timed: Boolean, now: () -> Long, look: LyricsLook,
                           ink: LineInk, other: Boolean, browsing: Boolean, romanized: String?, translation: String?, onClick: () -> Unit) {
     val label = ink.label
     val reduced = Motion.reduced
@@ -383,7 +400,11 @@ private fun LyricLineView(line: MusicApi.LyricLine, index: Int, active: Int, cur
  * one after another with a blurred glow behind them. Words that do not cover the line keep the flat fill.
  */
 @Composable
-internal fun WordLine(line: MusicApi.LyricLine, now: Long, style: TextStyle, ink: LineInk) {
+internal fun WordLine(line: MusicApi.LyricLine, now: Long, style: TextStyle, ink: LineInk) = WordLine(line, { now }, style, ink)
+
+/** [WordLine] reading the time in the draw phase: a frame of the clock redraws the line, nothing recomposes. */
+@Composable
+internal fun WordLine(line: MusicApi.LyricLine, now: () -> Long, style: TextStyle, ink: LineInk) {
     var layout by remember(line.text, style) { mutableStateOf<TextLayoutResult?>(null) }
     val words = remember(line) { LyricsPresentation.aligned(line) }
     val lifting = remember(line, words) { !Motion.reduced && LyricsWords.covers(line.text, words.map { it.text }) }
@@ -395,20 +416,21 @@ internal fun WordLine(line: MusicApi.LyricLine, now: Long, style: TextStyle, ink
     Box(Modifier.fillMaxWidth().semantics { contentDescription = line.text }) {
         androidx.compose.material3.Text(line.text, Modifier.fillMaxWidth(), color = if (lifting) Color.Transparent else pending, style = style, onTextLayout = { layout = it })
         if (glowLayer && masks.any { it.letters.isNotEmpty() }) {
-            val holding = heldNow(masks, now)
+            val holding by remember(masks) { derivedStateOf { heldNow(masks, now()) } }
             Canvas(Modifier.matchParentSize().graphicsLayer { renderEffect = if (holding) glowEffect.at(LyricsWords.GLOW_RADIUS_DP.dp.toPx()) else null }) {
                 val measured = layout ?: return@Canvas
-                if (holding) drawHeldGlow(measured, masks, now, karaokeInk(ink.sung, null, false, motion))
+                if (holding) drawHeldGlow(measured, masks, now(), karaokeInk(ink.sung, null, false, motion))
             }
         }
         Canvas(Modifier.matchParentSize().testTag("word-line")) {
             val measured = layout ?: return@Canvas
+            val t = now()
             if (lifting) {
                 val k = karaokeInk(ink.sung, pending, shadowGlow = !glowLayer, motion = motion)
-                masks.forEach { drawLiftedWord(measured, it, now, k) }
+                masks.forEach { drawLiftedWord(measured, it, t, k) }
             } else {
                 val feather = LyricsWords.FEATHER_DP.dp.toPx()
-                masks.forEach { drawFlatWord(measured, it, now, ink.sung, feather) }
+                masks.forEach { drawFlatWord(measured, it, t, ink.sung, feather) }
             }
         }
     }
@@ -416,17 +438,20 @@ internal fun WordLine(line: MusicApi.LyricLine, now: Long, style: TextStyle, ink
 
 /** The wait before the first line: three dots that fill one after the other, then leave as the line arrives. */
 @Composable
-private fun IntroDots(now: Long, first: Long, label: Color, full: Boolean) {
-    if (!LyricsMotion.showIntro(now, first)) { Spacer(Modifier.height(1.dp)); return }
-    val exit = LyricsMotion.dotExit(now, first)
+private fun IntroDots(now: () -> Long, first: Long, label: Color, full: Boolean) {
+    val shown by remember(first) { derivedStateOf { LyricsMotion.showIntro(now(), first) } }
+    if (!shown) { Spacer(Modifier.height(1.dp)); return }
     val dot = if (full) 12.dp else 9.dp
     Row(Modifier.padding(start = 8.dp, top = 6.dp, bottom = 6.dp).graphicsLayer {
+        val exit = LyricsMotion.dotExit(now(), first)
         val s = LyricsMotion.exitScale(exit); scaleX = s; scaleY = s; alpha = LyricsMotion.exitAlpha(exit)
         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, .5f)
     }.testTag("lyrics-intro"), horizontalArrangement = Arrangement.spacedBy(dot * .7f)) {
         repeat(3) { i ->
-            val fill = LyricsMotion.dotFill(i, now, first)
-            Box(Modifier.size(dot).clip(CircleShape).background(label.copy(alpha = .28f + .72f * fill)))
+            // The fill is read where it is drawn: the dots follow the clock without recomposing.
+            Box(Modifier.size(dot).clip(CircleShape).drawBehind {
+                drawRect(label.copy(alpha = .28f + .72f * LyricsMotion.dotFill(i, now(), first)))
+            })
         }
     }
 }

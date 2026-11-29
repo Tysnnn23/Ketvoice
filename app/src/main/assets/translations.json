@@ -3257,7 +3257,14 @@
   "Profils": "Profiles",
   "Retirer ce profil ?": "Remove this profile?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "It is signed out of this TV and its data here (settings, downloads, history) is deleted. Its account and online library stay.",
-  "Lecture reçue de": "Playback received from"
+  "Lecture reçue de": "Playback received from",
+  "Style du lecteur": "Player style",
+  "Île": "Island",
+  "Verre": "Glass",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "A pill at the top that opens into the full player",
+  "Une barre de verre en bas, paroles à côté de la pochette": "A glass bar at the bottom, lyrics beside the artwork",
+  "Mélange dans": "Mixing in",
+  "Transition prête": "Transition ready"
  },
  "hi": {
   "Reverb": "रीवर्ब",
@@ -6517,7 +6524,14 @@
   "Profils": "प्रोफ़ाइल",
   "Retirer ce profil ?": "यह प्रोफ़ाइल हटाएँ?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "इसे इस टीवी से साइन आउट कर दिया जाता है और यहाँ का डेटा (सेटिंग, डाउनलोड, इतिहास) मिटा दिया जाता है। इसका खाता और ऑनलाइन लाइब्रेरी बने रहते हैं।",
-  "Lecture reçue de": "प्लेबैक मिला:"
+  "Lecture reçue de": "प्लेबैक मिला:",
+  "Style du lecteur": "प्लेयर स्टाइल",
+  "Île": "आइलैंड",
+  "Verre": "ग्लास",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "ऊपर एक पिल जो पूरे प्लेयर में खुलती है",
+  "Une barre de verre en bas, paroles à côté de la pochette": "नीचे एक ग्लास बार, आर्टवर्क के बगल में बोल",
+  "Mélange dans": "मिक्स होगा",
+  "Transition prête": "ट्रांज़िशन तैयार"
  },
  "ja": {
   "Reverb": "リバーブ",
@@ -9777,7 +9791,14 @@
   "Profils": "プロフィール",
   "Retirer ce profil ?": "このプロフィールを削除しますか？",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "このテレビからサインアウトし、ここにあるデータ（設定、ダウンロード、履歴）は削除されます。アカウントとオンラインのライブラリは残ります。",
-  "Lecture reçue de": "再生を受信："
+  "Lecture reçue de": "再生を受信：",
+  "Style du lecteur": "プレーヤーのスタイル",
+  "Île": "アイランド",
+  "Verre": "ガラス",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "上部の小さなピルが開いてフルプレーヤーになります",
+  "Une barre de verre en bas, paroles à côté de la pochette": "下部のガラスバー、アートワークの横に歌詞",
+  "Mélange dans": "ミックスまで",
+  "Transition prête": "トランジションの準備完了"
  },
  "zh": {
   "Reverb": "混响",
@@ -13037,7 +13058,14 @@
   "Profils": "资料",
   "Retirer ce profil ?": "移除此资料？",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "该资料将从这台电视退出登录，其在此的数据（设置、下载、记录）会被删除。账号和在线资料库会保留。",
-  "Lecture reçue de": "已接收播放，来自"
+  "Lecture reçue de": "已接收播放，来自",
+  "Style du lecteur": "播放器样式",
+  "Île": "岛",
+  "Verre": "玻璃",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "顶部的小胶囊，展开为完整播放器",
+  "Une barre de verre en bas, paroles à côté de la pochette": "底部的玻璃栏，歌词在封面旁边",
+  "Mélange dans": "混音倒计时",
+  "Transition prête": "过渡已就绪"
  },
  "ru": {
   "Reverb": "Реверберация",
@@ -16297,7 +16325,14 @@
   "Profils": "Профили",
   "Retirer ce profil ?": "Удалить этот профиль?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "Профиль выйдет из аккаунта на этом телевизоре, а его данные здесь (настройки, загрузки, история) будут удалены. Аккаунт и онлайн-библиотека останутся.",
-  "Lecture reçue de": "Воспроизведение получено от"
+  "Lecture reçue de": "Воспроизведение получено от",
+  "Style du lecteur": "Стиль плеера",
+  "Île": "Остров",
+  "Verre": "Стекло",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "Капсула вверху, раскрывающаяся в полный плеер",
+  "Une barre de verre en bas, paroles à côté de la pochette": "Стеклянная панель внизу, текст рядом с обложкой",
+  "Mélange dans": "Сведение через",
+  "Transition prête": "Переход готов"
  },
  "it": {
   "Reverb": "Riverbero",
@@ -19557,7 +19592,14 @@
   "Profils": "Profili",
   "Retirer ce profil ?": "Rimuovere questo profilo?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "Viene disconnesso da questa TV e i suoi dati qui (impostazioni, download, cronologia) vengono eliminati. L'account e la libreria online restano.",
-  "Lecture reçue de": "Riproduzione ricevuta da"
+  "Lecture reçue de": "Riproduzione ricevuta da",
+  "Style du lecteur": "Stile del player",
+  "Île": "Isola",
+  "Verre": "Vetro",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "Una pillola in alto che si apre nel player completo",
+  "Une barre de verre en bas, paroles à côté de la pochette": "Una barra di vetro in basso, testi accanto alla copertina",
+  "Mélange dans": "Mix tra",
+  "Transition prête": "Transizione pronta"
  },
  "es": {
   "Reverb": "Reverb",
@@ -22817,7 +22859,14 @@
   "Profils": "Perfiles",
   "Retirer ce profil ?": "¿Quitar este perfil?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "Se cierra su sesión en este televisor y se borran sus datos aquí (ajustes, descargas, historial). Su cuenta y su biblioteca en línea se mantienen.",
-  "Lecture reçue de": "Reproducción recibida de"
+  "Lecture reçue de": "Reproducción recibida de",
+  "Style du lecteur": "Estilo del reproductor",
+  "Île": "Isla",
+  "Verre": "Cristal",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "Una píldora arriba que se abre en el reproductor completo",
+  "Une barre de verre en bas, paroles à côté de la pochette": "Una barra de cristal abajo, letra junto a la portada",
+  "Mélange dans": "Mezcla en",
+  "Transition prête": "Transición lista"
  },
  "de": {
   "Reverb": "Reverb",
@@ -26077,7 +26126,14 @@
   "Profils": "Profile",
   "Retirer ce profil ?": "Dieses Profil entfernen?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "Es wird auf diesem Fernseher abgemeldet und seine Daten hier (Einstellungen, Downloads, Verlauf) werden gelöscht. Das Konto und die Online-Mediathek bleiben.",
-  "Lecture reçue de": "Wiedergabe empfangen von"
+  "Lecture reçue de": "Wiedergabe empfangen von",
+  "Style du lecteur": "Player-Stil",
+  "Île": "Insel",
+  "Verre": "Glas",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "Eine Pille oben, die sich zum großen Player öffnet",
+  "Une barre de verre en bas, paroles à côté de la pochette": "Eine Glasleiste unten, Songtext neben dem Cover",
+  "Mélange dans": "Mix in",
+  "Transition prête": "Übergang bereit"
  },
  "pt": {
   "Reverb": "Reverb",
@@ -29337,7 +29393,14 @@
   "Profils": "Perfis",
   "Retirer ce profil ?": "Remover este perfil?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "Ele é desconectado desta TV e seus dados aqui (ajustes, downloads, histórico) são apagados. A conta e a biblioteca online continuam.",
-  "Lecture reçue de": "Reprodução recebida de"
+  "Lecture reçue de": "Reprodução recebida de",
+  "Style du lecteur": "Estilo do player",
+  "Île": "Ilha",
+  "Verre": "Vidro",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "Uma pílula no topo que se abre no player completo",
+  "Une barre de verre en bas, paroles à côté de la pochette": "Uma barra de vidro embaixo, letra ao lado da capa",
+  "Mélange dans": "Mixagem em",
+  "Transition prête": "Transição pronta"
  },
  "ko": {
   "Reverb": "리버브",
@@ -32597,6 +32660,13 @@
   "Profils": "프로필",
   "Retirer ce profil ?": "이 프로필을 삭제할까요?",
   "Il est déconnecté de ce téléviseur et ses données ici (réglages, téléchargements, historique) sont effacées. Son compte et sa bibliothèque en ligne restent.": "이 TV에서 로그아웃되고 여기의 데이터(설정, 다운로드, 기록)가 삭제됩니다. 계정과 온라인 보관함은 그대로 남습니다.",
-  "Lecture reçue de": "재생을 받음:"
+  "Lecture reçue de": "재생을 받음:",
+  "Style du lecteur": "플레이어 스타일",
+  "Île": "아일랜드",
+  "Verre": "글래스",
+  "Une pastille en haut qui s'ouvre en grand lecteur": "상단의 알약 모양이 전체 플레이어로 열립니다",
+  "Une barre de verre en bas, paroles à côté de la pochette": "하단의 글래스 바, 아트워크 옆에 가사",
+  "Mélange dans": "믹스까지",
+  "Transition prête": "전환 준비 완료"
  }
 }

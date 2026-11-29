@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import com.ketvoice.app.data.AppSettings
 import com.ketvoice.app.data.Track
@@ -58,6 +59,9 @@ class ShellPlayerIntegrationTest {
         waitUntil(timeoutMillis = 5_000) { lastLoad() != null }
         assertEquals("load ${sourceOf(album[1])} 0 true", lastLoad())
         waitUntil(timeoutMillis = 5_000) { barShows(album[1]) }
+        // Windows 2.1: the transport and the marks of the Île show once the pill opens under the pointer.
+        onNodeWithTag("bar").performMouseInput { moveTo(center) }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("next").fetchSemanticsNodes().isNotEmpty() }
 
         onNodeWithTag("next").performClick()
         waitUntil(timeoutMillis = 5_000) { lastLoad() == "load ${sourceOf(album[2])} 0 true" }

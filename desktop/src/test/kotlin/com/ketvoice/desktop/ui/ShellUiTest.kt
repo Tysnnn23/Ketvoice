@@ -112,6 +112,8 @@ class ShellUiTest {
     @Test fun queuePanelReordersAndLcdOpensThePlayer() = runComposeUiTest {
         val player = RecordingPlayer().playing(); val library = Fixtures.library()
         setContent { KetvoiceShell(player, library, FixtureCatalog, dark = true) }
+        // Windows 2.1: the mini player's buttons show once it opens under the pointer.
+        onNodeWithTag("bar").performMouseInput { moveTo(center) }
         onNodeWithTag("toggle-queue").performClick()
         onNodeWithTag("panel:queue").assertExists()
         val q = player.state.value.queue

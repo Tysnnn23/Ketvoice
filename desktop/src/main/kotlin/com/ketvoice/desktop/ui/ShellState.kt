@@ -30,8 +30,10 @@ class ShellState(panel: String? = null, fullPlayer: Boolean = false, panelWidth:
     var fullPlayer by mutableStateOf(fullPlayer)
     /** The pointer is over the island (or a seek is being dragged in it): it grows and shows its second row. */
     var islandOpen by mutableStateOf(false)
-    /** Where the island is in the window, for the full player to unfold from. */
+    /** Where the mini player (the Île's pill or the Verre's bar) is in the window, for the full player to unfold from. */
     var islandBounds by mutableStateOf(androidx.compose.ui.geometry.Rect.Zero)
+    /** The mini player's corner radius in pixels as last drawn (read by the morph in the draw phase only). */
+    var islandRadius = 0f
 
     /** Opens [tab], or closes the panel when it already shows it. */
     fun toggle(tab: String) { panel = if (panel == tab) null else tab }
@@ -80,11 +82,17 @@ object ShellMetrics {
     fun island(room: Dp, open: Boolean): Dp = min(if (open) ISLAND_OPEN_WIDTH else ISLAND_WIDTH, room - GAP * 2).coerceAtLeast(320.dp)
 
     /** Where the pages' content goes so nothing hides under the glass (the pages themselves run under it, edge to edge). */
-    fun insets(window: Dp, wide: Dp, panelOpen: Boolean, panelWanted: Dp): PaddingValues = PaddingValues(
+    fun insets(window: Dp, wide: Dp, panelOpen: Boolean, panelWanted: Dp, style: PlayerStyle = PlayerStyle.GLASS): PaddingValues = PaddingValues(
         start = MARGIN + sidebar(window, wide) + GAP,
         end = if (panelOpen) MARGIN + panel(window, panelWanted) + GAP else 0.dp,
-        bottom = ISLAND_HEIGHT + ISLAND_FOOT * 2,
+        bottom = foot(style),
     )
+
+    /** What the pages keep free at their foot: the Verre's bar and its margin, or a margin under the Île (it sits at the top). */
+    fun foot(style: PlayerStyle): Dp = if (style == PlayerStyle.GLASS) ISLAND_HEIGHT + ISLAND_FOOT * 2 else ISLAND_FOOT * 2
+
+    /** How high a toast floats above the window's foot so it never covers the mini player. */
+    fun toastFoot(style: PlayerStyle): Dp = foot(style) + 8.dp
 }
 
 /** What the pages keep clear of: the sidebar, the open panel and the island (see [ShellMetrics.insets]). */

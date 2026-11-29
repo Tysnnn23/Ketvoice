@@ -68,6 +68,7 @@ internal object SettingsFind {
         // Windows 2.0 rows drawn on the page itself (not through SettingsSections, which index their own).
         section("Puissance de Ketmix", "Puissance de Ketmix", "Cet ordinateur", "Grands modèles", "Accélération GPU", "Carte graphique",
             "Préparation au repos", "Ketmix apprend de vos avis") +
+        section("Lecteur", "Style du lecteur", "Île", "Verre", key = "h:Style du lecteur") +
         section("Lecteur", "Activer les Canvas vidéo", "Canvas sur les pages d'album", "Égaliseur") +
         section("Paroles", "Ordre des sources de paroles", key = "h:lyrics") +
         section("Téléchargements", "Playlists téléchargées à jour", key = "h:downloads") +

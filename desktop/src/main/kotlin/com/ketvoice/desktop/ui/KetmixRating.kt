@@ -121,8 +121,13 @@ private fun BoxScope.RateToast(backdrop: GlassBackdrop?) {
     val shown = asking != null && asking == t?.id && KetmixFeedback.enabled && !shell.fullPlayer
     var size by remember { mutableStateOf(IntSize.Zero) }
     val island = shell.islandBounds
-    val place = if (island.isEmpty) Modifier.align(Alignment.BottomCenter).padding(bottom = ShellMetrics.ISLAND_HEIGHT + ShellMetrics.ISLAND_FOOT * 2 + 8.dp)
-        else Modifier.offset { IntOffset((island.center.x - size.width / 2f).roundToInt(), (island.top - size.height - 10.dp.toPx()).roundToInt()) }
+    // Above the Verre's bar; under the Île's pill, which sits at the top of the window.
+    val place = if (island.isEmpty) Modifier.align(Alignment.BottomCenter).padding(bottom = ShellMetrics.toastFoot(PlayerStylePrefs.style.value))
+        else Modifier.offset {
+            val below = island.top < 200.dp.toPx()
+            IntOffset((island.center.x - size.width / 2f).roundToInt(),
+                (if (below) island.bottom + 10.dp.toPx() else island.top - size.height - 10.dp.toPx()).roundToInt())
+        }
     Box(place.onSizeChanged { size = it }) {
         AnimatedVisibility(shown, enter = if (Motion.reduced) fadeIn(snap()) else fadeIn() + scaleIn(initialScale = .9f),
             exit = if (Motion.reduced) fadeOut(snap()) else fadeOut() + scaleOut(targetScale = .94f)) {

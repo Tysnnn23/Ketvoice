@@ -740,7 +740,7 @@ the headphone EQ page, Ketmix Studio, F11, the thumbnail buttons, the tray) work
 
 - **Layout** (`ui/Shell.kt`, state in `ui/ShellState.kt`). The pages run edge to edge under floating glass: the sidebar
   (`ui/Sidebar.kt`) 12 dp from the edges, keeping only its icons below 1100 dp (`ShellMetrics.COLLAPSE_BELOW`); the player
-  as an island at the bottom centre of the room between the sidebar and the panel (`ui/Island.kt`), growing under the
+  as an island at the bottom centre of the room between the sidebar and the panel (2.0; replaced in 2.1 by the « Île » and « Verre » styles, see below), growing under the
   pointer (seek bar, shuffle, repeat, volume, Ketmix) and unfolding into the full player; the contextual panel on the right
   (`ui/SidePanel.kt`, 300–560 dp, resized from its left edge, slid in and out on a spring). Pages keep clear of the glass
   through `LocalShellInsets` (`PageEdges` in `ui/Pages.kt`; `Page()` applies it). `ShellState` holds the open tab, the panel
@@ -914,3 +914,37 @@ nothing is shared before they switch it on. Shared rules live in `app/.../social
   (this PC's real Player in a room with a phone on one simulated time line: sync, drift correction, host control, PC as host,
   ending, modes given back), `SocialDesktopTest` (profile, modules, pictures, friends, presence, share menu, links),
   `SocialShellTest` (the tabs, pages and links in the shell; renders `build/desktop-ui-preview/social-*.png`).
+
+## Player styles « Île » and « Verre » (Windows 2.1)
+
+The owner's two picks among six browser mock-ups replace the 2.0 island and full player; `PlayerStylePrefs.style`
+(`desktop` preferences, key `playerStyle`) chooses one, from the welcome screens or Settings › Lecteur › « Style du
+lecteur » (two live previews, `PlayerStyleSettings.kt`), and the shell switches live (`Shell.kt` `PlayerLayer`).
+
+- **Île** (`IslePlayer.kt`): a black pill at the top centre of the room (cover, level bars, title, time, play-pause, a
+  hairline of progress); under the pointer, the keyboard's focus or a tap it springs to 640 dp (cover, title, artist ·
+  album, seek, heart, transport on a white disc, the buttons of Settings › Disposition, « … »). A click on its cover or
+  title morphs its outline into the full player (`morphFrom`, from `ShellState.islandBounds`/`islandRadius`): the black
+  fades into the cover's drifting colours while the content drops in; the artwork is centred with a soft reflection, the
+  controls a row of round wells, the lyrics a frosted panel sliding in from the right as the stage moves aside.
+- **Verre** (`GlassPlayer.kt`): a floating glass bar at the bottom centre (never the window's width) that widens under the
+  pointer (heart, previous, volume, the layout's buttons, « … »), progress along its foot; the full player is the drifting
+  colour field with the artwork and its controls on the left and Cascade large on the right, or the artwork large in the
+  middle when the title has no lyrics (the column glides between the two in layout, `GlassLayout`).
+- Both: the cover flies between the mini and the full player (`np:cover`), the full player's bar (`PlayerTopBar`:
+  devices / « Lire sur la TV », compact player, F11, lyrics, queue, « … », « Hors ligne »), the queue as a side sheet
+  (`QueueSideSheet`, reorder and remove), the Ketmix line (« Mélange dans 0:42 », `DesktopAutomix.Ui.atMs`), the heart's
+  burst, the glass « … » menu with nested submenus driven by the keyboard (`MenuKeys`), shortcuts Space, ← →, L, Q, Échap
+  (a sheet first). Touch layout (`LocalTouchMode`): ≥ 44 dp targets (`hit`), a tap opens the mini player's controls, a tap
+  on the cover opens the full player, a swipe across the artwork changes the title, a swipe down closes. The compact
+  always-on-top player follows the chosen style (the Île's black, or the cover's colours blurred once, not live).
+- **Canvas** (owner rule: never a 9:16 portrait on PC): `PlayerArt` + `SquareCanvas` put it in the cover's square, at its
+  size and corners, edge to edge (the centre, or the owner's player framing), decoded at the square's pixels (steps from
+  128 px). It stops when the window is minimised or in the tray (`CanvasGate.windowShown`), on the side leaving a
+  transition, and on the pages while the full player covers them (`CanvasGate.pagesCovered`); F11's square too.
+- **Cost**: the player's state is split once (`PlayerStates`: `NowPlaying` without the position, the position read in the
+  draw phase or by `TimeLabel` once a second); springs are read in layout/draw; the lyrics recompose on a new line only
+  (the word fill, held notes and intro dots read the clock where they draw); one live blur at most per surface (the pill
+  and the compact player's cover field use none). `PlayerRecompositionTest` counts recompose scopes (`RecomposeCounter`).
+- Tests: `PlayerStylesTest` (live switch, open/morph/close, touch, shortcuts, menu keys), `CanvasFillTest` (the square in
+  every player), `PlayerRecompositionTest`; renders `PlayerStyleScreenshots` (`build/desktop-ui-preview/player-*.png`).

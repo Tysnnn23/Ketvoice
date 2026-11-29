@@ -20,6 +20,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.type
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -331,7 +333,11 @@ class MenuState {
     var at by mutableStateOf(IntOffset.Zero); private set
     /** The point the menu grows out of (the button that opened it, or the pointer). */
     var from by mutableStateOf<IntOffset?>(null); private set
-    fun open(list: List<MenuItem>, position: IntOffset, from: IntOffset? = null) { items = list; at = position; this.from = from ?: position }
+    /** Drawn as dark glass (the players' « … »), else as the window's raised card. */
+    var glass by mutableStateOf(false); private set
+    fun open(list: List<MenuItem>, position: IntOffset, from: IntOffset? = null, glass: Boolean = false) {
+        items = list; at = position; this.from = from ?: position; this.glass = glass
+    }
     fun close() { items = emptyList() }
     val isOpen get() = items.isNotEmpty()
 }
@@ -355,32 +361,90 @@ fun ContextMenuHost(state: MenuState) {
     ) {
         var placed by remember { mutableStateOf(IntOffset.Zero) }
         Box(Modifier.onGloballyPositioned { val p = it.positionInWindow(); placed = IntOffset(p.x.toInt(), p.y.toInt()) }) {
-            MenuPanel(state.items, onPick = { state.close(); it.action() }, origin = { size -> MenuGrow.origin(state.from, placed, size) })
+            MenuPanel(state.items, onPick = { state.close(); it.action() }, glass = state.glass, onBack = { state.close() },
+                origin = { size -> MenuGrow.origin(state.from, placed, size) })
         }
     }
 }
 
+/**
+ * One level of a menu. The keyboard drives it (Windows 2.1): ↑ ↓ move between the entries (separators skipped),
+ * Enter or Space picks, → or Enter on an entry with a submenu opens it with its first entry chosen, ← or Échap goes
+ * back a level (the first level closes the menu). The pointer and the keyboard share one highlight.
+ */
 @Composable
-private fun MenuPanel(items: List<MenuItem>, onPick: (MenuItem) -> Unit, origin: (androidx.compose.ui.geometry.Size) -> TransformOrigin = { TransformOrigin(0f, 0f) }) {
+private fun MenuPanel(items: List<MenuItem>, onPick: (MenuItem) -> Unit, glass: Boolean, onBack: () -> Unit, startAt: Int = -1,
+                      origin: (androidx.compose.ui.geometry.Size) -> TransformOrigin = { TransformOrigin(0f, 0f) }) {
     val ket = LocalKet.current
     val grow = remember { Animatable(if (Motion.reduced) 1f else .82f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, Motion.Springs.GROW.motion()) }
+    var cursor by remember { mutableStateOf(startAt) }
     var submenu by remember { mutableStateOf<MenuItem?>(null) }
+    var subByKeys by remember { mutableStateOf(false) }
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(submenu) { if (submenu == null) runCatching { focus.requestFocus() } }
+    fun open(index: Int, keys: Boolean) {
+        val item = items.getOrNull(index) ?: return
+        if (item.children.isNotEmpty()) { submenu = item; subByKeys = keys } else onPick(item)
+    }
+    val shape = RoundedCornerShape(Ket27Desk.Radius.menu)
+    val look = MenuLook.of(ket, glass)
     Row {
         Column(
             Modifier.graphicsLayer { scaleX = grow.value; scaleY = grow.value; alpha = ((grow.value - .82f) / .18f).coerceIn(0f, 1f); transformOrigin = origin(size) }
                 .width(IntrinsicSize.Max).widthIn(min = 220.dp)
-                .shadow(16.dp, RoundedCornerShape(Ket27Desk.Radius.menu), ambientColor = Color.Black.copy(.3f), spotColor = Color.Black.copy(.3f))
-                .clip(RoundedCornerShape(Ket27Desk.Radius.menu)).background(ket.raised)
-                .border(.5.dp, ket.hairline, RoundedCornerShape(Ket27Desk.Radius.menu)).padding(5.dp).testTag("context-menu"),
+                .shadow(16.dp, shape, ambientColor = Color.Black.copy(.3f), spotColor = Color.Black.copy(.3f))
+                .clip(shape).background(look.ground).border(.5.dp, look.rim, shape).padding(5.dp)
+                .focusRequester(focus).focusable()
+                .onPreviewKeyEvent { e ->
+                    if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                    when (e.key) {
+                        Key.DirectionDown -> { cursor = MenuKeys.step(items.map { it.label == "-" }, cursor, 1); submenu = null; true }
+                        Key.DirectionUp -> { cursor = MenuKeys.step(items.map { it.label == "-" }, cursor, -1); submenu = null; true }
+                        Key.Enter, Key.NumPadEnter, Key.Spacebar -> { open(cursor, true); true }
+                        Key.DirectionRight -> { if (items.getOrNull(cursor)?.children?.isNotEmpty() == true) open(cursor, true); true }
+                        Key.DirectionLeft, Key.Escape -> { onBack(); true }
+                        else -> false
+                    }
+                }
+                .testTag("context-menu"),
         ) {
-            items.forEach { item ->
-                if (item.label == "-") { Box(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 8.dp).height(.5.dp).background(ket.hairline)); return@forEach }
-                MenuRow(item, onPick = { if (item.children.isNotEmpty()) submenu = item else onPick(item) },
-                    onHover = { submenu = if (item.children.isNotEmpty()) item else null })
+            items.forEachIndexed { index, item ->
+                if (item.label == "-") { Box(Modifier.fillMaxWidth().padding(vertical = 4.dp, horizontal = 8.dp).height(.5.dp).background(look.rim)); return@forEachIndexed }
+                MenuRow(item, selected = index == cursor || submenu == item, look, onPick = { cursor = index; open(index, false) },
+                    onHover = { cursor = index; submenu = if (item.children.isNotEmpty()) item else null })
             }
         }
-        submenu?.let { sub -> Box(Modifier.padding(start = 4.dp, top = 5.dp)) { MenuPanel(sub.children, onPick) } }
+        submenu?.let { sub ->
+            androidx.compose.runtime.key(sub) {
+                Box(Modifier.padding(start = 4.dp, top = 5.dp)) {
+                    MenuPanel(sub.children, onPick, glass, onBack = { submenu = null }, startAt = if (subByKeys) MenuKeys.step(sub.children.map { it.label == "-" }, -1, 1) else -1)
+                }
+            }
+        }
+    }
+}
+
+/** The menu's colours: the window's raised card, or dark glass for the players (translucent, a light rim). */
+internal class MenuLook(val ground: Color, val rim: Color, val ink: Color, val chosen: Color, val chosenInk: Color) {
+    companion object {
+        fun of(ket: com.ketvoice.desktop.ui.theme.KetColors, glass: Boolean) =
+            if (glass) MenuLook(Color(0xFF1C1C20).copy(alpha = .84f), Color.White.copy(alpha = .16f), Color.White, Color.White.copy(alpha = .14f), Color.White)
+            else MenuLook(ket.raised, ket.hairline, ket.label, ket.accent, Color.White)
+    }
+}
+
+/** Moving the menu's highlight with the arrows: the next entry that is not a separator, wrapping round. */
+internal object MenuKeys {
+    fun step(separators: List<Boolean>, from: Int, by: Int): Int {
+        val n = separators.size
+        if (n == 0 || separators.all { it }) return -1
+        var i = if (from < 0) (if (by > 0) -1 else n) else from
+        repeat(n) {
+            i = ((i + by) % n + n) % n
+            if (!separators[i]) return i
+        }
+        return from
     }
 }
 
@@ -394,18 +458,15 @@ internal object MenuGrow {
 
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
-private fun MenuRow(item: MenuItem, onPick: () -> Unit, onHover: () -> Unit) {
-    val ket = LocalKet.current
-    val source = remember { MutableInteractionSource() }
-    val hovered by source.collectIsHoveredAsState()
+private fun MenuRow(item: MenuItem, selected: Boolean, look: MenuLook, onPick: () -> Unit, onHover: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(7.dp))
-            .background(if (hovered) ket.accent else Color.Transparent)
-            .hoverable(source).onPointerEvent(PointerEventType.Enter) { onHover() }
+            .background(if (selected) look.chosen else Color.Transparent)
+            .onPointerEvent(PointerEventType.Enter) { onHover() }
             .clickable(onClick = onPick).padding(horizontal = 10.dp).testTag("menu:${item.tag}"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val fg = if (hovered) Color.White else ket.label
+        val fg = if (selected) look.chosenInk else look.ink
         if (item.icon != null) { Icon(item.icon, null, Modifier.size(15.dp), tint = fg); Spacer(Modifier.width(10.dp)) }
         KText(item.label, Ket27Desk.Type.subheadline, Modifier.weight(1f), color = fg, translate = item.translate && item.tag != "playlist")
         if (item.children.isNotEmpty()) Icon(com.ketvoice.app.ui.common.KetIcons.ChevronRight, null, Modifier.size(12.dp), tint = fg)

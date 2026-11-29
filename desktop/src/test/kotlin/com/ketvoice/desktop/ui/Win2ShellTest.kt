@@ -46,8 +46,6 @@ class Win2ShellTest {
         waitForIdle()
         assertTrue(shell.islandOpen)
         onNodeWithTag("seek").assertExists()
-        onNodeWithTag("shuffle").performClick()
-        assertTrue("shuffle:true" in player.calls)
         onNodeWithTag("next").performClick()
         assertTrue("next" in player.calls)
         onNodeWithTag("lcd-artwork").performClick()
@@ -55,6 +53,8 @@ class Win2ShellTest {
         assertTrue(shell.fullPlayer)
         onNodeWithTag("full-player").assertExists()
         onNodeWithTag("bar").assertDoesNotExist()
+        onNodeWithTag("shuffle").performClick()
+        assertTrue("shuffle:true" in player.calls)
         onNodeWithTag("close-player").performClick()
         waitForIdle()
         assertFalse(shell.fullPlayer)
@@ -70,6 +70,7 @@ class Win2ShellTest {
         }
         waitForIdle()
         onNodeWithTag("side-panel").assertDoesNotExist()
+        onNodeWithTag("bar").performMouseInput { moveTo(center) }
         onNodeWithTag("toggle-lyrics").performClick()
         waitForIdle()
         assertEquals("lyrics", shell.panel)
@@ -147,8 +148,8 @@ class Win2ShellTest {
         }
     }
 
-    @Test fun theCompactPlayerIsToggledFromTheIsland() = runComposeUiTest {
-        setContent { KetvoiceShell(RecordingPlayer().playing().apply { toggle() }, Fixtures.library(), FixtureCatalog, dark = true) }
+    @Test fun theCompactPlayerIsToggledFromTheFullPlayer() = runComposeUiTest {
+        setContent { KetvoiceShell(RecordingPlayer().playing().apply { toggle() }, Fixtures.library(), FixtureCatalog, dark = true, initialFullPlayer = true) }
         waitForIdle()
         onNodeWithTag("mini-toggle").performClick()
         assertTrue(MiniPlayer.open.value)

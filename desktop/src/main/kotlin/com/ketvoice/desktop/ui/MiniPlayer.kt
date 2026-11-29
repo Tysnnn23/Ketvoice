@@ -32,7 +32,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -64,8 +63,8 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 
 /**
- * The compact player (Windows 2.0): a small glass window without a frame, above the others, with the cover, the
- * transport and the line being sung. Toggled from the island, the full player, the tray, Ctrl + M and Settings ›
+ * The compact player (Windows 2.0; in the window's player style since 2.1): a small window without a frame, above the
+ * others, with the cover, the transport and the line being sung. Toggled from the island, the full player, the tray, Ctrl + M and Settings ›
  * Windows; dragged anywhere, it opens where it was left ([CompactPlayer.place]).
  */
 object MiniPlayer {
@@ -142,31 +141,30 @@ fun MiniPlayerWindow(icon: Painter?, dark: Boolean, onShowMain: () -> Unit) {
 }
 
 /**
- * The compact player's card: the cover's picture blurred behind clear glass, the cover, title and artist, the line
- * being sung, the transport on a glass capsule and how far the title has played. « Agrandir » and close show under
- * the pointer.
+ * The compact player's card, in the player style of the window (Windows 2.1): the Île's black, or the Verre's cover
+ * colours (blurred once, not live) under clear glass. The cover (its Canvas inside the same square), title and
+ * artist, the line being sung, the transport and how far the title has played. « Agrandir » and close show under the
+ * pointer, and always in the touch layout. A position tick only redraws the progress line.
  */
 @Composable
 fun MiniPlayerContent(onExpand: () -> Unit, onClose: () -> Unit = {}) {
     val ket = LocalKet.current
-    val player = LocalPlayer.current
-    val state by player.state.collectAsState()
-    val track = state.current
-    val image = rememberCover(CoverSources.track(track))
+    val states = playerStates()
+    val now by states.now
+    val track = now.track
+    val island = PlayerStylePrefs.style.value == PlayerStyle.ISLAND
     val backdrop = rememberGlassBackdrop()
     val (source, hovered) = rememberHover()
+    val touch = LocalTouchMode.current
     val radius = 26.dp
-    val ink = if (ket.dark || image != null) Color.White else ket.label
+    val ink = if (island || ket.dark || track != null) Color.White else ket.label
     Box(Modifier.fillMaxSize().padding(CompactPlayer.MARGIN.dp).shadow(16.dp, RoundedCornerShape(radius), clip = false)
         .clip(RoundedCornerShape(radius)).hoverable(source).testTag("mini-player")) {
-        Box(Modifier.fillMaxSize().background(ket.card).glassSource(backdrop)) {
-            if (image != null) {
-                Image(image, null, Modifier.fillMaxSize().blur(30.dp), contentScale = ContentScale.Crop)
-                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = if (ket.dark) .42f else .28f)))
-            }
+        Box(Modifier.fillMaxSize().background(if (island) Color.Black else ket.card).glassSource(backdrop)) {
+            if (!island && track != null) BakedBlur(CoverSources.track(track), Modifier.fillMaxSize())
         }
         Row(Modifier.fillMaxSize().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-            Artwork(CoverSources.track(track), 92.dp, radius = 16.dp, shadow = 10.dp)
+            PlayerArt(track, now.playing, 92.dp, 16.dp, shadow = 10.dp, tag = "mini-art")
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 Column {
@@ -177,17 +175,41 @@ fun MiniPlayerContent(onExpand: () -> Unit, onClose: () -> Unit = {}) {
                     }
                     if (track != null) CompactLyricLine(track, ink)
                 }
-                CompactTransport(backdrop, ink)
+                CompactTransport(now, backdrop, ink, island)
             }
         }
-        AnimatedVisibility(hovered || Motion.reduced, Modifier.align(Alignment.TopEnd).padding(8.dp),
+        AnimatedVisibility(hovered || touch || Motion.reduced, Modifier.align(Alignment.TopEnd).padding(8.dp),
             enter = fadeIn(Motion.Springs.SMOOTH.spec()), exit = fadeOut(Motion.Springs.DISMISS.spec())) {
             Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                KetIconButton(DeskGlyphs.EnterFullScreen, "Agrandir", onExpand, Modifier.testTag("mini-expand"), size = 26.dp, glyph = 13.dp, tint = ink.copy(alpha = .8f))
-                KetIconButton(KetIcons.Close, "Fermer", onClose, Modifier.testTag("mini-close"), size = 26.dp, glyph = 12.dp, tint = ink.copy(alpha = .8f))
+                KetIconButton(DeskGlyphs.EnterFullScreen, "Agrandir", onExpand, Modifier.testTag("mini-expand"), size = hit(26.dp), glyph = 13.dp, tint = ink.copy(alpha = .8f))
+                KetIconButton(KetIcons.Close, "Fermer", onClose, Modifier.testTag("mini-close"), size = hit(26.dp), glyph = 12.dp, tint = ink.copy(alpha = .8f))
             }
         }
-        if (track != null) CompactProgress(state.positionMs, state.durationMs.takeIf { it > 0 } ?: track.durationMs, ink, Modifier.align(Alignment.BottomCenter))
+        if (track != null) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp)
+            .progressLine(states.positionMs, { now.lengthMs }, ink.copy(alpha = .14f), ink.copy(alpha = .85f), 3.dp).testTag("mini-progress"))
+    }
+}
+
+/**
+ * The cover as a soft field of its colours: blurred once on a small copy ([CoverFlow.fields], cached) and drawn
+ * scaled under a veil, so no blur runs while the card redraws.
+ */
+@Composable
+private fun BakedBlur(url: String?, modifier: Modifier) {
+    val cover = rememberCover(url, 256)
+    val fields by androidx.compose.runtime.produceState(url?.let(CoverFlow::cached), url, cover) {
+        if (url != null && cover != null) value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            runCatching { CoverFlow.fields(url, cover) }.getOrNull()
+        }
+    }
+    val dark = LocalKet.current.dark
+    androidx.compose.foundation.Canvas(modifier.testTag("mini-field")) {
+        val f = fields?.base ?: return@Canvas
+        val side = maxOf(size.width, size.height) * 1.25f
+        drawImage(f, androidx.compose.ui.unit.IntOffset.Zero, androidx.compose.ui.unit.IntSize(f.width, f.height),
+            androidx.compose.ui.unit.IntOffset(((size.width - side) / 2).toInt(), ((size.height - side) / 2).toInt()),
+            androidx.compose.ui.unit.IntSize(side.toInt(), side.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium)
+        drawRect(Color.Black.copy(alpha = if (dark) .42f else .28f))
     }
 }
 
@@ -199,8 +221,13 @@ private fun CompactLyricLine(track: com.ketvoice.app.data.Track, ink: Color) {
     val repo by feed.state.collectAsState()
     val clock = rememberLyricsClock()
     val offsets by LyricsOffsets.values.collectAsState()
-    val now = LyricsOffsets.adjustedPosition(clock.value, offsets[LyricsOffsets.key(track.id)] ?: 0)
-    val line = if (repo.trackId == track.id && repo.isTimed) CompactLyric.lineAt(repo, now) else null
+    // The clock runs every frame; only a new line recomposes the card (Windows 2.1).
+    val line by remember(track.id) {
+        androidx.compose.runtime.derivedStateOf {
+            val now = LyricsOffsets.adjustedPosition(clock.value, offsets[LyricsOffsets.key(track.id)] ?: 0)
+            if (repo.trackId == track.id && repo.isTimed) CompactLyric.lineAt(repo, now) else null
+        }
+    }
     AnimatedContent(line, Modifier.padding(top = 6.dp).fillMaxWidth().testTag("mini-lyric"), transitionSpec = {
         if (Motion.reduced) fadeIn(androidx.compose.animation.core.snap()) togetherWith fadeOut(androidx.compose.animation.core.snap())
         else (fadeIn(Motion.Springs.SMOOTH.spec()) + slideInVertically(Motion.Springs.SMOOTH.spec()) { it / 2 }) togetherWith
@@ -218,23 +245,15 @@ internal object CompactLyric {
 }
 
 @Composable
-private fun CompactTransport(backdrop: com.ketvoice.desktop.ui.glass.GlassBackdrop, ink: Color) {
+private fun CompactTransport(now: NowPlaying, backdrop: com.ketvoice.desktop.ui.glass.GlassBackdrop, ink: Color, island: Boolean) {
     val player = LocalPlayer.current
-    val state by player.state.collectAsState()
-    val track = state.current
-    Row(Modifier.glass(backdrop, 20.dp, Color.Black.copy(alpha = .2f), GlassStyle.Drop, rim = Color.White.copy(alpha = .3f)).padding(horizontal = 6.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-        KetIconButton(DeskGlyphs.Previous, "Précédent", { player.previous() }, size = 34.dp, glyph = 17.dp, enabled = track != null, tint = ink)
-        PlayPause(state.isPlaying, { player.toggle() }, 40.dp, 22.dp, tint = ink)
-        KetIconButton(DeskGlyphs.Next, "Suivant", { player.next() }, size = 34.dp, glyph = 17.dp, enabled = track != null, tint = ink)
-    }
-}
-
-@Composable
-private fun CompactProgress(positionMs: Long, durationMs: Long, ink: Color, modifier: Modifier) {
-    val fraction = if (durationMs > 0) (positionMs.toFloat() / durationMs).coerceIn(0f, 1f) else 0f
-    Box(modifier.fillMaxWidth().height(3.dp).background(ink.copy(alpha = .14f))) {
-        Box(Modifier.fillMaxWidth(fraction).height(3.dp).background(ink.copy(alpha = .85f)))
+    val enabled = now.track != null
+    val capsule = if (island) Modifier.clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = .10f))
+        else Modifier.glass(backdrop, 20.dp, Color.Black.copy(alpha = .2f), GlassStyle.Drop, rim = Color.White.copy(alpha = .3f))
+    Row(capsule.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        KetIconButton(DeskGlyphs.Previous, "Précédent", { player.previous() }, size = hit(34.dp), glyph = 17.dp, enabled = enabled, tint = ink)
+        PlayPause(now.playing, { player.toggle() }, hit(40.dp), 22.dp, tint = ink)
+        KetIconButton(DeskGlyphs.Next, "Suivant", { player.next() }, size = hit(34.dp), glyph = 17.dp, enabled = enabled, tint = ink)
     }
 }
 

@@ -134,7 +134,9 @@ internal fun Modifier.androidxPosition(onPos: (IntOffset) -> Unit) = onGloballyP
 fun QueuePanel() {
     val ket = LocalKet.current
     val player = LocalPlayer.current
-    val state by player.state.collectAsState()
+    val raw = player.state.collectAsState()
+    // The queue's parts only: the position ticks four times a second and must not recompose the list.
+    val state by remember(raw) { androidx.compose.runtime.derivedStateOf { raw.value.copy(positionMs = 0L) } }
     val history by LocalLibrary.current.history.collectAsState()
     val upcoming = state.queue.withIndex().drop(state.index + 1)
     LazyColumn(Modifier.fillMaxSize().testTag("panel:queue"), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
@@ -188,168 +190,8 @@ private fun Modifier.zIndexIf(on: Boolean) = if (on) zIndex(1f) else this
 
 /* ── Full-window player ── */
 
-/** The full player's lyrics switch, kept while the app runs. */
-object FullPlayerLyrics { val shown = mutableStateOf(false) }
-
-@Composable
-fun FullPlayer(onClose: () -> Unit) {
-    val player = LocalPlayer.current
-    val state by player.state.collectAsState()
-    val track = state.current ?: run { LaunchedEffect(Unit) { onClose() }; return }
-    val colors = rememberCoverColors(CoverSources.track(track))
-    val ground = (colors?.first ?: Color(0xFF2C2C2E)).let { androidx.compose.ui.graphics.lerp(it, Color.Black, .45f) }
-    val canvas = rememberPlayerCanvas(track, state.queue, state.index)
-    var lyrics by FullPlayerLyrics.shown
-    val actions = LocalTrackActions.current
-    val backdrop = com.ketvoice.desktop.ui.glass.rememberGlassBackdrop()
-    val scope = LocalPlayerScope.current
-    // Opening the player looks for what the owner published lately (at most every 20 s).
-    LaunchedEffect(Unit) { com.ketvoice.desktop.library.StudioContent.touch() }
-    Box(Modifier.fillMaxSize().unfold().testTag("full-player")) {
-        // The cover's colours turning slowly into each other (the phone's ArtworkFlow), under a veil for the white text.
-        Box(Modifier.fillMaxSize().background(ground).glassSource(backdrop)) {
-            CoverFlowBackground(CoverSources.track(track), state.isPlaying)
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .26f)))
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(Color.Black.copy(alpha = .10f), Color.Transparent, Color.Black.copy(alpha = .30f)))))
-        }
-        val (aspect, onAspect) = rememberCanvasAspect(canvas)
-        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-            val area by rememberGlide(CanvasArea.widthDp(maxWidth.value, maxHeight.value, aspect, lyrics).dp, "canvas-area")
-            Row(Modifier.fillMaxSize()) {
-                if (canvas != null) {
-                    // The Canvas fills its column edge to edge (never whole on a dark field), its end dissolving into the colours.
-                    Box(Modifier.width(area).fillMaxHeight().featherEnd().testTag("full-canvas-area")) {
-                        FilledCanvas(canvas, state.isPlaying, CoverSources.track(track), Modifier.fillMaxSize(),
-                            frame = com.ketvoice.app.data.MediaOverrides.playerFrame(track), onAspect = onAspect)
-                    }
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        FullPlayerControls(track, lyrics, backdrop, if (lyrics) Modifier.fillMaxSize() else Modifier.width(480.dp).fillMaxHeight())
-                    }
-                } else {
-                    // The cover, large and centred in its half.
-                    Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
-                        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().padding(start = 72.dp, end = 40.dp, top = 72.dp, bottom = 72.dp),
-                            contentAlignment = Alignment.Center) {
-                            val side = minOf(maxWidth, maxHeight, 520.dp)
-                            Artwork(CoverSources.track(track), side, Modifier.shared("np:cover", scope), radius = Ket27Desk.Radius.card, shadow = 48.dp)
-                        }
-                    }
-                    FullPlayerControls(track, lyrics, backdrop, (if (lyrics) Modifier.weight(1f) else Modifier.width(480.dp)).fillMaxHeight())
-                }
-            }
-        }
-        KetIconButton(DeskGlyphs.ChevronDown, "Fermer", onClose, Modifier.padding(18.dp).testTag("close-player"), size = 40.dp, glyph = 20.dp, tint = Color.White)
-        Row(Modifier.align(Alignment.TopEnd).padding(18.dp).glass(backdrop, 22.dp, Color.White.copy(alpha = .06f),
-            com.ketvoice.desktop.ui.glass.GlassStyle.Drop, rim = Color.White.copy(alpha = .28f)).padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            MoreButton(Color.White.copy(alpha = .75f)) { actions.menu(track) }
-            MiniPlayerButton(Color.White.copy(alpha = .75f))
-            KetIconButton(DeskGlyphs.EnterFullScreen, "Plein écran", { PlayerFullScreen.on.value = true }, Modifier.testTag("enter-fullscreen"),
-                size = 36.dp, glyph = 18.dp, tint = Color.White.copy(alpha = .75f))
-            KetIconButton(KetIcons.Lyrics, "Paroles", { lyrics = !lyrics }, Modifier.testTag("full-lyrics"),
-                size = 36.dp, glyph = 18.dp, tint = if (lyrics) Color.White else Color.White.copy(alpha = .75f))
-        }
-    }
-}
-
-/** The full player's title, controls, the features' slots and, when shown, the lyrics. */
-@Composable
-private fun FullPlayerControls(track: Track, lyrics: Boolean, backdrop: com.ketvoice.desktop.ui.glass.GlassBackdrop, modifier: Modifier) {
-    Column(modifier.padding(start = 28.dp, end = 64.dp, top = 64.dp, bottom = 48.dp),
-        verticalArrangement = if (lyrics) Arrangement.Top else Arrangement.Center) {
-        PlayerControlsBlock(track, compact = lyrics, backdrop = backdrop)
-        // What other features show here (the live mix view while Ketmix crosses two titles).
-        FullPlayerSlots.all.forEach { androidx.compose.runtime.key(it.id) { it.content(backdrop, lyrics) } }
-        if (lyrics) {
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth().weight(1f)) {
-                CascadeLyrics(track, LyricsLook.Full, Modifier.weight(1f).fillMaxHeight())
-                Box(Modifier.fillMaxHeight().padding(start = 12.dp), contentAlignment = Alignment.Center) { DeskVoiceSlider(track, onDark = true) }
-            }
-        }
-    }
-}
-
 /**
- * The full player unfolding out of the island: its outline grows from the island's place and shape to the whole
- * window as the transition runs, and folds back into it on the way out (the shared cover, title and buttons travel
- * above it). Without a transition (reduced motion, tests) it is simply there.
+ * The full player's lyrics switch, kept while the app runs (Windows 2.1: on, so a title with lyrics shows them; L or
+ * the bar's button hides them).
  */
-@Composable
-private fun Modifier.unfold(): Modifier {
-    val scope = LocalPlayerScope.current ?: return this
-    val shell = LocalShell.current
-    val progress = scope.transition.animateFloat({ androidx.compose.animation.core.spring(dampingRatio = .88f, stiffness = 300f) }, label = "unfold") {
-        if (it == androidx.compose.animation.EnterExitState.Visible) 1f else 0f
-    }
-    val path = remember { androidx.compose.ui.graphics.Path() }
-    return drawWithContent {
-        val p = progress.value
-        val from = shell.islandBounds
-        if (p >= .999f || from.isEmpty || Motion.reduced) { drawContent(); return@drawWithContent }
-        val rect = Unfold.rect(from, androidx.compose.ui.geometry.Rect(Offset.Zero, size), p)
-        val r = Unfold.radius(from.height / 2f, p)
-        path.reset()
-        path.addRoundRect(androidx.compose.ui.geometry.RoundRect(rect, androidx.compose.ui.geometry.CornerRadius(r)))
-        clipPath(path) { this@drawWithContent.drawContent() }
-    }
-}
-
-/** The arithmetic of [unfold]. */
-internal object Unfold {
-    fun rect(from: androidx.compose.ui.geometry.Rect, to: androidx.compose.ui.geometry.Rect, p: Float) = androidx.compose.ui.geometry.Rect(
-        androidx.compose.ui.util.lerp(from.left, to.left, p), androidx.compose.ui.util.lerp(from.top, to.top, p),
-        androidx.compose.ui.util.lerp(from.right, to.right, p), androidx.compose.ui.util.lerp(from.bottom, to.bottom, p))
-
-    /** The capsule's corners at the start, square at the end. */
-    fun radius(start: Float, p: Float) = start * (1f - p).coerceIn(0f, 1f)
-}
-
-/** Title, artist, the seek bar, the transport on a glass capsule and the volume; smaller over the lyrics. */
-@Composable
-internal fun PlayerControlsBlock(track: com.ketvoice.app.data.Track, compact: Boolean, backdrop: com.ketvoice.desktop.ui.glass.GlassBackdrop? = null) {
-    val player = LocalPlayer.current
-    val state by player.state.collectAsState()
-    val volume by player.volume.collectAsState()
-    val scope = LocalPlayerScope.current
-    KText(track.title, if (compact) Ket27Desk.Type.title1 else Ket27Desk.Type.display, Modifier.shared("np:title", scope, text = true),
-        color = Color.White, maxLines = if (compact) 1 else 2, translate = false)
-    Spacer(Modifier.height(4.dp))
-    KText(track.artist, if (compact) Ket27Desk.Type.headline else Ket27Desk.Type.title3, Modifier.shared("np:artist", scope, text = true),
-        color = Color.White.copy(alpha = .72f), translate = false, weight = FontWeight.Medium)
-    val format by player.format.collectAsState()
-    format?.takeIf { it.lossless && !compact }?.let { f ->
-        Spacer(Modifier.height(12.dp))
-        LosslessMark(f.hiRes, Color.White.copy(alpha = .7f), large = true, tag = "lossless-badge-full")
-    }
-    Spacer(Modifier.height(if (compact) 14.dp else 32.dp))
-    Seek(state.positionMs, state.durationMs.takeIf { it > 0 } ?: track.durationMs, compact = compact, color = Color.White, secondary = Color.White.copy(alpha = .6f))
-    Spacer(Modifier.height(if (compact) 10.dp else 22.dp))
-    val big = if (compact) 40.dp else 52.dp
-    Row(Modifier.fillMaxWidth().glass(backdrop, if (compact) 34.dp else 42.dp, Color.White.copy(alpha = .07f),
-        com.ketvoice.desktop.ui.glass.GlassStyle.Island, rim = Color.White.copy(alpha = .26f)).padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-        val shufflePop = rememberPop(state.shuffle)
-        KetIconButton(KetIcons.Shuffle, "Lecture aléatoire", { player.setShuffle(!state.shuffle) }, active = state.shuffle, tint = Color.White.copy(alpha = .8f),
-            modifier = Modifier.graphicsLayer { scaleX = shufflePop.value; scaleY = shufflePop.value })
-        KetIconButton(DeskGlyphs.Previous, "Précédent", { player.previous() }, Modifier.shared("np:prev", scope).magnetic(), size = big, glyph = big * .58f, tint = Color.White)
-        Box(Modifier.shared("np:play", scope).magnetic()) {
-            PlayPause(state.isPlaying, { player.toggle() }, if (compact) 52.dp else 68.dp, if (compact) 30.dp else 40.dp, tint = Color.White, filled = true)
-        }
-        KetIconButton(DeskGlyphs.Next, "Suivant", { player.next() }, Modifier.shared("np:next", scope).magnetic(), size = big, glyph = big * .58f, tint = Color.White)
-        val repeatOn = state.repeatAll || state.repeatOne
-        val repeatPop = rememberPop(repeatOn)
-        KetIconButton(if (state.repeatOne) DeskGlyphs.RepeatOne else DeskGlyphs.Repeat, "Répéter", {
-            when { state.repeatOne -> player.setRepeat(false, false); state.repeatAll -> player.setRepeat(true, false); else -> player.setRepeat(false, true) }
-        }, active = repeatOn, tint = Color.White.copy(alpha = .8f), modifier = Modifier.graphicsLayer { scaleX = repeatPop.value; scaleY = repeatPop.value })
-    }
-    if (compact) return
-    Spacer(Modifier.height(22.dp))
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(DeskGlyphs.Mute, null, Modifier.size(15.dp), tint = Color.White.copy(alpha = .6f))
-        ThinSlider(volume, { player.setVolume(it) }, Modifier.weight(1f).padding(horizontal = 10.dp), tag = "full-volume",
-            color = Color.White, track = Color.White.copy(alpha = .25f))
-        Icon(DeskGlyphs.Volume, null, Modifier.size(15.dp), tint = Color.White.copy(alpha = .6f))
-    }
-}
+object FullPlayerLyrics { val shown = mutableStateOf(true) }

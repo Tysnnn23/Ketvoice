@@ -67,7 +67,7 @@ class StemsScreenshots {
             both("settings-stems", Route.Settings, height = 2000)
         } finally {
             AppSettings.voiceLevel.value = level; AppSettings.equalizerEnabled.value = false
-            AppSettings.equalizerGains.value = List(10) { 0 }; FullPlayerLyrics.shown.value = false
+            AppSettings.equalizerGains.value = List(10) { 0 }; FullPlayerLyrics.shown.value = true
         }
         assertTrue(File(out, "equalizer-dark.png").length() > 10_000)
     }

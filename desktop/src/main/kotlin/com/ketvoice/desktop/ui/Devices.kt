@@ -79,9 +79,11 @@ fun DevicesButton() {
     if (!open) return
     Popup(
         popupPositionProvider = object : PopupPositionProvider {
+            // Above the button at the window's foot (the Verre's bar), under it near the top (the Île, the full player's bar).
             override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
                 IntOffset((anchor.x - popupContentSize.width).coerceIn(8, (windowSize.width - popupContentSize.width - 8).coerceAtLeast(8)),
-                    (anchor.y - popupContentSize.height - 8).coerceAtLeast(8))
+                    if (anchor.y < windowSize.height / 2) (anchor.y + 44).coerceAtMost((windowSize.height - popupContentSize.height - 8).coerceAtLeast(8))
+                    else (anchor.y - popupContentSize.height - 8).coerceAtLeast(8))
         },
         onDismissRequest = { open = false },
         properties = PopupProperties(focusable = true),

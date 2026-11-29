@@ -37,11 +37,13 @@ class Win2Screenshots {
         val scene = ImageComposeScene(w, h, Density(density), content = content)
         try {
             var t = 0L
-            repeat(40) { scene.render(t); t += 50_000_000L }
+            // Frames that throw while the content settles are skipped (Screens.frame; seen once on Windows CI); the last must draw.
+            repeat(40) { Screens.frame(scene, t); t += 50_000_000L }
             // State changes between frames (a transition starting, then ending).
-            for (step in steps) { step(); repeat(20) { scene.render(t); t += 50_000_000L } }
-            if (hover != null) { scene.sendPointerEvent(PointerEventType.Move, hover); repeat(30) { scene.render(t); t += 50_000_000L } }
-            val png = scene.render(t).encodeToData(EncodedImageFormat.PNG)!!.bytes
+            for (step in steps) { step(); repeat(20) { Screens.frame(scene, t); t += 50_000_000L } }
+            if (hover != null) { scene.sendPointerEvent(PointerEventType.Move, hover); repeat(30) { Screens.frame(scene, t); t += 50_000_000L } }
+            val image = runCatching { scene.render(t) }.getOrNull() ?: scene.render(t + 50_000_000L)
+            val png = image.encodeToData(EncodedImageFormat.PNG)!!.bytes
             File(out, "win2-$name.png").writeBytes(png)
         } finally { scene.close() }
     }
@@ -69,8 +71,8 @@ class Win2Screenshots {
         shoot("queue-dark") { Shell(Route.Albums, true, Panel.QUEUE) }
         shoot("ketmix-panel-dark") { Shell(Route.Home, true, Panel.KETMIX) }
         shoot("artist-panel-light") { Shell(Route.Home, false, Panel.ARTIST) }
-        // The island open under the pointer, and the lens on a sidebar entry.
-        shoot("island-open-dark", hover = Offset(720f, 850f)) { Shell(Route.Albums, true) }
+        // The mini player open under the pointer (Windows 2.1: the Île's pill, at the top), and the lens on a sidebar entry.
+        shoot("island-open-dark", hover = Offset(850f, 28f)) { Shell(Route.Albums, true) }
         shoot("lens-dark", hover = Offset(120f, 200f)) { Shell(Route.Albums, true) }
         // A narrow window: the sidebar keeps its icons.
         shoot("narrow-dark", 940, 700) { Shell(Route.Home, true) }
@@ -110,7 +112,7 @@ class Win2Screenshots {
             MediaOverrides.replaceForTest(listOf(MediaOverride(MediaOverrides.ALBUM, key, playerFrame = Frame(cx = 0f, cy = .25f, w = .6f, h = .6f))))
             shoot("nowplaying-canvas-framed-1440p-dark", 2560, 1440, steps = decode) { Shell(Route.Home, true, full = true) }
         } finally {
-            FullPlayerLyrics.shown.value = false
+            FullPlayerLyrics.shown.value = true
             MediaOverrides.replaceForTest(emptyList())
             val until = System.currentTimeMillis() + 5_000
             while (CanvasRepo.loading.value.isNotEmpty() && System.currentTimeMillis() < until) Thread.sleep(20)

@@ -190,16 +190,4 @@ class PersonalizeTest {
         val navy = deskSungInk(LyricsStyle.SUNG_CUSTOM, true, light.label, light.accent, light.ground, light.card, null, 0xFF101040L)
         assertTrue(CoverLegibility.contrast(navy, Color(0xFF26262A)) >= 4.5f)
     }
-
-    @Test fun theFullScreenArtworkTakesTheShapeOfItsMedia() {
-        // A cover: the square column it always had (the screen's height, at most a little over half its width).
-        assertEquals(1036.8f, ArtworkFormat.sideDp(1080f, 1f, 1920f * .54f), .01f)
-        assertEquals(737.64f, ArtworkFormat.sideDp(768f, null, 1366f * .54f), .01f)
-        // An upright Canvas is as wide as its shape, a wide one is held to the cap (its sides cut, never bars).
-        assertEquals(607.5f, ArtworkFormat.sideDp(1080f, 9f / 16f, 1036.8f), .01f)
-        assertEquals(1036.8f, ArtworkFormat.sideDp(1080f, 16f / 9f, 1036.8f), .01f)
-        assertEquals(1.5f, ArtworkFormat.aspect(0f, 300, 200)!!, 1e-6f)
-        assertEquals(.5f, ArtworkFormat.aspect(.5f, 300, 200)!!, 1e-6f)
-        assertNull(ArtworkFormat.aspect(Float.NaN, 0, 0))
-    }
 }

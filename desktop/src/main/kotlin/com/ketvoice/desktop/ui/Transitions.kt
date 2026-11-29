@@ -67,6 +67,17 @@ object SharedMotion {
     fun player(reduced: Boolean): ContentTransform =
         if (reduced) ContentTransform(EnterTransition.None, ExitTransition.None)
         else fadeIn(Motion.Springs.SMOOTH.spec()) togetherWith fadeOut(Motion.Springs.DISMISS.spec())
+
+    /**
+     * Windows 2.1: the mini player morphing into the full player ([opening]) and back. The full player is opaque all
+     * along: its outline grows out of the mini player and folds back into it (`morphFrom`), so it neither fades in nor
+     * out; the mini player fades away under it at once, and back in as the outline reaches it.
+     */
+    fun morph(reduced: Boolean, opening: Boolean): ContentTransform = when {
+        reduced -> ContentTransform(EnterTransition.None, ExitTransition.None)
+        opening -> EnterTransition.None togetherWith fadeOut(Motion.Springs.DISMISS.spec())
+        else -> fadeIn(androidx.compose.animation.core.tween(Motion.duration(220), delayMillis = 260)) togetherWith ExitTransition.None
+    }
 }
 
 /**

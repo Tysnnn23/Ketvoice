@@ -113,6 +113,10 @@ private fun ShellLayout() {
         override fun setFullPlayer(open: Boolean) { shell.fullPlayer = open }
         override fun settings() { nav.root(Route.Settings) }
         override fun back() = nav.back()
+        // L and Q: in the full player its lyrics and its queue sheet, else the right panel's tabs.
+        override fun toggleLyrics() { if (shell.fullPlayer) FullPlayerLyrics.shown.value = !FullPlayerLyrics.shown.value else shell.toggle("lyrics") }
+        override fun toggleQueue() { if (shell.fullPlayer) QueueSheet.open.value = !QueueSheet.open.value else shell.toggle("queue") }
+        override fun closeSheet(): Boolean = if (shell.fullPlayer && QueueSheet.open.value) { QueueSheet.open.value = false; true } else false
     }
     fun onKey(e: KeyEvent): Boolean = if (com.ketvoice.desktop.ketmix.KetmixStudioDesk.request.value != null) StudioKeys.handle(e)
         else if (LyricsEditorDesk.request.value != null) LyricsEditorKeys.handle(e)
@@ -128,7 +132,7 @@ private fun ShellLayout() {
         val sideAnimated by animateDpAsState(sidebar, motion)
         val endInset by animateDpAsState(if (panelOpen) ShellMetrics.MARGIN + panelWidth + ShellMetrics.GAP else 0.dp, motion)
         val insets = PaddingValues(start = ShellMetrics.MARGIN + sideAnimated + ShellMetrics.GAP, end = endInset,
-            bottom = ShellMetrics.ISLAND_HEIGHT + ShellMetrics.ISLAND_FOOT * 2)
+            bottom = ShellMetrics.foot(PlayerStylePrefs.style.value))
         val backdrop = rememberGlassBackdrop()
         SharedTransitionLayout(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalSharedScope provides this, LocalShellInsets provides insets) {
@@ -175,23 +179,43 @@ private fun RightPanel(backdrop: GlassBackdrop, width: Dp, open: Boolean) {
 }
 
 /**
- * The island at the bottom centre of the room between the sidebar and the panel, or the full player: one swaps for
- * the other in a shared transition, so the cover, the title and the buttons travel between them.
+ * The mini player in the room between the sidebar and the panel, or the full player, in the style the listener chose
+ * ([PlayerStylePrefs], switched live): the Île's pill at the top centre, or the Verre's bar at the bottom centre. One
+ * swaps for the other in a shared transition: the full player's outline morphs out of the mini player and the cover
+ * flies between them. The player's state is split once here ([PlayerStates]) so a position tick reaches only what
+ * shows the time.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 private fun PlayerLayer(backdrop: GlassBackdrop, window: Dp, insets: PaddingValues) {
     val shell = LocalShell.current
     val reduced = Motion.reduced
+    val style = PlayerStylePrefs.style.value
     val start = insets.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
     val end = insets.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)
-    AnimatedContent(shell.fullPlayer, Modifier.fillMaxSize(), transitionSpec = { SharedMotion.player(reduced) }, label = "player") { full ->
-        CompositionLocalProvider(LocalPlayerScope provides this) {
-            if (full) FullPlayer(onClose = { shell.fullPlayer = false })
-            else Box(Modifier.fillMaxSize().padding(start = start - ShellMetrics.GAP, end = (end - ShellMetrics.GAP).coerceAtLeast(0.dp)),
-                contentAlignment = Alignment.BottomCenter) {
-                val room = window - start - end + ShellMetrics.GAP * 2
-                Island(backdrop, room, onOpenPlayer = { shell.fullPlayer = true }, Modifier.padding(bottom = ShellMetrics.ISLAND_FOOT))
+    val states = rememberPlayerStates(LocalPlayer.current)
+    // The pages' own Canvas rest under the open player; its queue sheet closes with it.
+    LaunchedEffect(shell.fullPlayer) {
+        if (shell.fullPlayer) kotlinx.coroutines.delay(if (reduced) 0L else 600L) else QueueSheet.open.value = false
+        CanvasGate.pagesCovered.value = shell.fullPlayer
+    }
+    CompositionLocalProvider(LocalPlayerStates provides states) {
+        AnimatedContent(shell.fullPlayer, Modifier.fillMaxSize(), transitionSpec = { SharedMotion.morph(reduced, opening = targetState) }, label = "player") { full ->
+            CompositionLocalProvider(LocalPlayerScope provides this) {
+                val close = { shell.fullPlayer = false }
+                if (full) when (style) {
+                    PlayerStyle.ISLAND -> IsleFull(onClose = close)
+                    PlayerStyle.GLASS -> GlassFull(onClose = close)
+                }
+                else Box(Modifier.fillMaxSize().padding(start = start - ShellMetrics.GAP, end = (end - ShellMetrics.GAP).coerceAtLeast(0.dp)),
+                    contentAlignment = if (style == PlayerStyle.ISLAND) Alignment.TopCenter else Alignment.BottomCenter) {
+                    val room = window - start - end + ShellMetrics.GAP * 2
+                    val open = { shell.fullPlayer = true }
+                    when (style) {
+                        PlayerStyle.ISLAND -> IslePill(room, onOpenPlayer = open)
+                        PlayerStyle.GLASS -> GlassBar(backdrop, room, onOpenPlayer = open, Modifier.padding(bottom = ShellMetrics.ISLAND_FOOT))
+                    }
+                }
             }
         }
     }

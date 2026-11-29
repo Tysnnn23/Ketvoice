@@ -2,6 +2,7 @@ package com.ketvoice.desktop.ui
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.ketvoice.app.data.AppSettings
@@ -130,6 +131,7 @@ class DeskLayoutTest {
         onNodeWithTag("nav:Explorer").assertDoesNotExist()
         onNodeWithTag("nav:Favoris").performClick()
         onNodeWithTag("page:favorites").assertExists()
+        onNodeWithTag("bar").performMouseInput { moveTo(center) }
         onNodeWithTag("bar-like").assertExists()
         onNodeWithTag("nav:Albums").performClick()
         onNodeWithTag("page:albums").assertExists()

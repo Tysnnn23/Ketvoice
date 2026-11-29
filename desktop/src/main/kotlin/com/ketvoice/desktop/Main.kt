@@ -222,6 +222,8 @@ fun main(args: Array<String>) {
                         " (" + com.ketvoice.desktop.platform.FrameRate.settings() + ")")
                 }
             }
+            // Minimised or in the tray, no Canvas decodes (Windows 2.1); they go on where they were when the window is back.
+            LaunchedEffect(visible, state.isMinimized) { com.ketvoice.desktop.ui.CanvasGate.windowShown.value = visible && !state.isMinimized }
             // In the tray or minimised for a while: decoded covers go, and the heap gives memory back to Windows.
             LaunchedEffect(visible, state.isMinimized) {
                 if (visible && !state.isMinimized) return@LaunchedEffect

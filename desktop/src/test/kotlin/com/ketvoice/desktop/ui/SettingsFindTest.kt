@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -30,7 +31,10 @@ class SettingsFindTest {
     @Test fun rowsAreFoundByNameOrSectionWithoutAccents() {
         val same: (String) -> String = { it }
         assertEquals("Égaliseur", SettingsFind.search("egaliseur", translate = same).first().title)
-        assertEquals("Verre Windows 11", SettingsFind.search("verre", translate = same).first().title)
+        assertEquals("Verre Windows 11", SettingsFind.search("verre windows", translate = same).first().title)
+        // Windows 2.1: « Style du lecteur » and its two styles.
+        assertTrue(SettingsFind.search("verre", translate = same).map { it.title }.containsAll(listOf("Verre", "Verre Windows 11")))
+        assertEquals("h:Style du lecteur", SettingsFind.search("style du lecteur", translate = same).first().sectionKey)
         // A section's name finds its rows; a name that starts with the query comes first.
         val ketmix = SettingsFind.search("ketmix", translate = same)
         assertEquals("Ketmix", ketmix.first().title)
@@ -49,7 +53,9 @@ class SettingsFindTest {
         val page = setOf("account-header", "h:Général", "h:Ketmix", "h:Séparation des voix", "h:Lecteur", "h:lyrics", "h:downloads", "h:layout",
             "h:Windows", "h:Raccourcis clavier", "local-header", "h:À propos",
             // Windows 2.0: « Puissance de Ketmix » (Pages.kt) and « Sources » / « Lecture » (SourcesPage.kt).
-            "h:Puissance de Ketmix", "h:sources", "h:catalogue", "h:playback")
+            "h:Puissance de Ketmix", "h:sources", "h:catalogue", "h:playback",
+            // Windows 2.1: « Style du lecteur » (PlayerStyleSettings.kt).
+            "h:Style du lecteur")
         assertTrue(SettingsFind.entries.all { it.sectionKey in page }, SettingsFind.entries.filter { it.sectionKey !in page }.toString())
     }
 
@@ -84,7 +90,7 @@ class SettingsFindTest {
     }
 
     @Test fun theLayoutSectionEditsThePhonesKeys() = runComposeUiTest {
-        setContent { KetvoiceShell(RecordingPlayer(), Fixtures.library(), FixtureCatalog, dark = true, navigator = remember { Navigator(Route.Settings) }) }
+        setContent { KetvoiceShell(RecordingPlayer().playing().apply { toggle() }, Fixtures.library(), FixtureCatalog, dark = true, navigator = remember { Navigator(Route.Settings) }) }
         onNodeWithTag("settings-search").performTextReplacement("boutons du lecteur")
         waitForIdle()
         onAllNodesWithTag("settings-result")[0].performClick()
@@ -94,6 +100,7 @@ class SettingsFindTest {
         onNodeWithTag("layout-up:player:output").performClick()
         assertEquals(listOf("lyrics", "queue", "output", "account", "like"), DeskLayout.barButtons())
         assertTrue(LayoutSettings.playerList.valid(LayoutSettings.player.value))
+        onNodeWithTag("bar").performMouseInput { moveTo(center) }
         onNodeWithTag("bar-like").assertExists()
         // The queue cannot be hidden.
         onNodeWithTag("layout-toggle:player:queue").performClick()

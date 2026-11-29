@@ -143,7 +143,7 @@ fun BoxScope.PlaybackToast() {
     }
     LaunchedEffect(shown, message) { if (shown) { delay(4_000); shown = false } }
     // Above the player island (Windows 2.0).
-    AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).padding(bottom = ShellMetrics.ISLAND_HEIGHT + ShellMetrics.ISLAND_FOOT * 2 + 8.dp),
+    AnimatedVisibility(shown, Modifier.align(Alignment.BottomCenter).padding(bottom = ShellMetrics.toastFoot(PlayerStylePrefs.style.value)),
         enter = if (Motion.reduced) fadeIn() else fadeIn() + slideInVertically { it / 2 },
         exit = if (Motion.reduced) fadeOut() else fadeOut() + slideOutVertically { it / 2 }) {
         Row(Modifier.shadow(12.dp, RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).background(ket.raised)

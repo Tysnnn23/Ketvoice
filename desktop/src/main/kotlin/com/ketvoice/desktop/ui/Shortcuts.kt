@@ -37,6 +37,8 @@ object Shortcuts {
         Entry("↑ ↓", "Volume"),
         Entry("Ctrl + F", "Rechercher"),
         Entry("Ctrl + L", "Ajouter le titre écouté aux favoris"),
+        Entry("L", "Paroles"),
+        Entry("Q", "File d'attente"),
         Entry("Ctrl + P", "Ouvrir ou fermer le lecteur"),
         Entry("F11", "Lecteur plein écran"),
         Entry("Ctrl + M", "Mini-lecteur"),
@@ -59,6 +61,12 @@ object Shortcuts {
         fun setFullScreen(on: Boolean) { PlayerFullScreen.on.value = on }
         fun settings()
         fun back(): Boolean
+        /** L: the lyrics (the full player's, else the panel's tab). */
+        fun toggleLyrics() {}
+        /** Q: the queue (the full player's sheet, else the panel's tab). */
+        fun toggleQueue() {}
+        /** Échap first closes a sheet over the full player; true when one was open. */
+        fun closeSheet(): Boolean = false
     }
 
     fun handle(e: KeyEvent, player: PlayerControls, actions: TrackActions, t: Target): Boolean {
@@ -72,6 +80,7 @@ object Shortcuts {
             ctrl && e.key == Key.P -> { if (state.current != null || t.fullPlayer) t.setFullPlayer(!t.fullPlayer); true }
             e.key == Key.F11 -> { if (state.current != null || t.fullScreen) t.setFullScreen(!t.fullScreen); true }
             e.key == Key.Escape && t.fullScreen -> { t.setFullScreen(false); true }
+            e.key == Key.Escape && t.closeSheet() -> true
             e.key == Key.Escape && t.fullPlayer -> { t.setFullPlayer(false); true }
             e.key == Key.Escape && t.typing -> { t.leaveField(); true }
             t.typing -> false
@@ -80,6 +89,8 @@ object Shortcuts {
             ctrl && e.key == Key.DirectionLeft -> { player.previous(); true }
             ctrl && e.key == Key.DirectionRight -> { player.next(); true }
             ctrl && e.key == Key.L -> { state.current?.let(actions::like); true }
+            !ctrl && !e.isAltPressed && e.key == Key.L -> { t.toggleLyrics(); true }
+            !ctrl && !e.isAltPressed && e.key == Key.Q -> { t.toggleQueue(); true }
             e.key == Key.DirectionLeft || e.key == Key.DirectionRight -> {
                 if (state.current == null) return false
                 val step = if (e.key == Key.DirectionLeft) -SEEK_MS else SEEK_MS

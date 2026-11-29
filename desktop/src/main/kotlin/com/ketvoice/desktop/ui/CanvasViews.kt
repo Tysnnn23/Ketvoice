@@ -56,7 +56,7 @@ import java.io.File
  */
 internal object CanvasSizing {
     /** The decode steps, in pixels per side: 4K and 1440p screens get their own, a thumbnail stays small. */
-    val STEPS = intArrayOf(360, 540, 720, 960, 1080, 1440, 1920, 2160, 2880, 3840)
+    val STEPS = intArrayOf(128, 192, 256, 360, 540, 720, 960, 1080, 1440, 1920, 2160, 2880, 3840)
 
     fun step(px: Int): Int = STEPS.firstOrNull { it >= px } ?: STEPS.last()
 
@@ -77,6 +77,29 @@ internal object CanvasSizing {
 
 /** Whether Canvas may move now: the setting [wanted] on and motion not reduced (with it, the still stays). */
 internal fun canvasMoves(): Boolean = !Motion.reduced
+
+/**
+ * Windows 2.1: when no Canvas may decode. The window minimised or in the tray stops them all ([windowShown], set by
+ * Main); the full player over the pages stops the pages' own (a hero, an album header) while it covers them
+ * ([pagesCovered], set by the shell once the player has unfolded).
+ */
+object CanvasGate {
+    val windowShown = mutableStateOf(true)
+    val pagesCovered = mutableStateOf(false)
+
+    /** A player's Canvas: only the window matters. */
+    val player: Boolean get() = windowShown.value
+    /** A page's Canvas: also not under the full player. */
+    val page: Boolean get() = windowShown.value && !pagesCovered.value
+}
+
+/** The Canvas to play for [track] in the player, the next titles' prepared from the player's queue. */
+@Composable
+internal fun rememberPlayerCanvas(track: Track): String? {
+    val player = LocalPlayer.current
+    val queue = remember(track.id) { player.state.value.let { it.queue to it.index } }
+    return rememberPlayerCanvas(track, queue.first, queue.second)
+}
 
 /** The Canvas to play for [track] in the player (resolved once wanted, again when the owner publishes), or null. */
 @Composable
@@ -152,15 +175,21 @@ internal fun CanvasVideo(path: String, playing: Boolean, modifier: Modifier = Mo
         // Frames are asked for while it plays; paused, only until its frame is shown (then the window can rest).
         LaunchedEffect(playback, playing) {
             var told = false
-            while ((playing || frame == null) && !playback.failed) withFrameNanos {
-                val buffer = playback.take() ?: return@withFrameNanos
-                val info = org.jetbrains.skia.ImageInfo(buffer.width, buffer.height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
-                val next = org.jetbrains.skia.Image.makeRaster(info, buffer.pixels, buffer.width * 4)
+            // One description of the frames and one frame callback for the whole loop: nothing is allocated on the
+            // JVM per display frame (a new picture is made only when the video has a new frame).
+            var info: org.jetbrains.skia.ImageInfo? = null
+            val onFrame: (Long) -> Unit = onFrame@{
+                val buffer = playback.take() ?: return@onFrame
+                val described = info?.takeIf { it.width == buffer.width && it.height == buffer.height }
+                    ?: org.jetbrains.skia.ImageInfo(buffer.width, buffer.height, org.jetbrains.skia.ColorType.BGRA_8888, org.jetbrains.skia.ColorAlphaType.OPAQUE)
+                        .also { info = it }
+                val next = org.jetbrains.skia.Image.makeRaster(described, buffer.pixels, buffer.width * 4)
                 playback.give(buffer)
                 // Skia counts references: a frame still drawn elsewhere outlives this handle.
                 frame?.close(); frame = next
                 if (!told && playback.aspect > 0f) { told = true; onAspect(playback.aspect) }
             }
+            while ((playing || frame == null) && !playback.failed) withFrameNanos(onFrame)
         }
         Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = shown.value }) {
             val image = frame ?: return@Canvas
@@ -198,7 +227,7 @@ internal fun FilledCanvas(path: String, playing: Boolean, cover: String?, modifi
         Box(Modifier.canvasPlacement(frame, shape).testTag("canvas-fill")) {
             if (poster != null) Image(poster, null, Modifier.fillMaxSize().graphicsLayer { alpha = posterAlpha }.testTag("canvas-poster"),
                 contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
-            CanvasVideo(path, playing && canvasMoves(), Modifier.fillMaxSize(),
+            CanvasVideo(path, playing && canvasMoves() && CanvasGate.page, Modifier.fillMaxSize(),
                 onAspect = { if (it.isFinite() && it > 0f) { reported = it; onAspect(it) } })
         }
     }
@@ -228,6 +257,28 @@ internal fun MotionHeader(path: String, wash: Color, cover: String? = null, fram
             FilledCanvas(path, playing = true, cover = cover, modifier = Modifier.fillMaxSize(), frame = frame)
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(72.dp)
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, wash))))
+        }
+    }
+}
+
+/**
+ * Windows 2.1 (owner rule: never a 9:16 portrait on PC): a Canvas in the place and shape of the cover, a square,
+ * filled edge to edge (the centre of the video, or the owner's player framing when there is one), never letterboxed.
+ * Its still fades in over the cover under it, then the video over the still. It decodes at the square's pixels and
+ * only while [playing] and the window is shown.
+ */
+@Composable
+internal fun SquareCanvas(path: String, playing: Boolean, frame: Frame?, modifier: Modifier = Modifier) {
+    var reported by remember(path) { mutableStateOf<Float?>(null) }
+    val poster = rememberCanvasPoster(path)
+    val shape = CanvasSizing.shape(reported, poster)
+    val posterAlpha by animateFloatAsState(if (poster != null) 1f else 0f, tween(Motion.duration(260)), label = "canvas-still")
+    Box(modifier.fillMaxSize().clipToBounds().testTag("art-canvas")) {
+        Box(if (frame != null) Modifier.fillMaxSize().framedPicture(frame, shape) else Modifier.fillMaxSize()) {
+            if (poster != null) Image(poster, null, Modifier.fillMaxSize().graphicsLayer { alpha = posterAlpha }.testTag("canvas-poster"),
+                contentScale = ContentScale.Crop, filterQuality = FilterQuality.High)
+            CanvasVideo(path, playing && canvasMoves() && CanvasGate.player, Modifier.fillMaxSize(),
+                onAspect = { if (it.isFinite() && it > 0f) reported = it })
         }
     }
 }

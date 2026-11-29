@@ -55,7 +55,9 @@ import kotlin.math.min
  */
 object DesktopAutomix {
     enum class Phase { Idle, Preparing, Ready, Mixing }
-    data class Ui(val phase: Phase = Phase.Idle, val from: Track? = null, val to: Track? = null, val promoted: Boolean = false, val label: String = "")
+    data class Ui(val phase: Phase = Phase.Idle, val from: Track? = null, val to: Track? = null, val promoted: Boolean = false, val label: String = "",
+                  /** Where the outgoing title starts to mix (its position, ms) once a transition is set; -1 before. */
+                  val atMs: Long = -1L)
 
     private val _ui = MutableStateFlow(Ui())
     /** What the bar shows: the « Mix en cours » badge while two titles play together. */
@@ -99,7 +101,7 @@ object DesktopAutomix {
         KetmixFeedback.playing(status.phase == FfmpegAudioEngine.MixPhase.Mixing)
         _ui.value = when (status.phase) {
             FfmpegAudioEngine.MixPhase.Idle -> if (_ui.value.phase == Phase.Preparing) _ui.value else Ui()
-            FfmpegAudioEngine.MixPhase.Scheduled -> Ui(Phase.Ready, p?.first, p?.second)
+            FfmpegAudioEngine.MixPhase.Scheduled -> Ui(Phase.Ready, p?.first, p?.second, atMs = status.plan?.outMs ?: -1L)
             FfmpegAudioEngine.MixPhase.Mixing -> Ui(Phase.Mixing, p?.first, p?.second, status.promoted,
                 status.plan?.let { com.ketvoice.app.automix.MixWords.label(it) }.orEmpty())
         }
