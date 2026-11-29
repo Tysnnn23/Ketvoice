@@ -71,7 +71,15 @@ object ShellMetrics {
 
     fun collapsed(window: Dp): Boolean = window < COLLAPSE_BELOW
 
-    fun sidebar(window: Dp, wide: Dp): Dp = if (collapsed(window)) SIDEBAR_ICONS else wide
+    /** Windows 2.1's touch layout: a wider rail, and the full sidebar at least this wide, for 48 dp rows. */
+    val SIDEBAR_ICONS_TOUCH = 88.dp
+    val SIDEBAR_TOUCH = 280.dp
+
+    fun sidebar(window: Dp, wide: Dp, touch: Boolean = false): Dp = when {
+        collapsed(window) -> if (touch) SIDEBAR_ICONS_TOUCH else SIDEBAR_ICONS
+        touch -> max(wide, SIDEBAR_TOUCH)
+        else -> wide
+    }
 
     /** The panel's width in this window: never more than 40 % of it, so the pages keep room. */
     fun panel(window: Dp, wanted: Dp): Dp = min(clampPanel(wanted), max(PANEL_MIN, window * .4f))

@@ -914,3 +914,26 @@ nothing is shared before they switch it on. Shared rules live in `app/.../social
   (this PC's real Player in a room with a phone on one simulated time line: sync, drift correction, host control, PC as host,
   ending, modes given back), `SocialDesktopTest` (profile, modules, pictures, friends, presence, share menu, links),
   `SocialShellTest` (the tabs, pages and links in the shell; renders `build/desktop-ui-preview/social-*.png`).
+
+## Welcome screens, Canvas on hover and the touch layout (Windows 2.1)
+
+- **Welcome screens** (`ui/Welcome.kt`, `WelcomePages.kt`, `WelcomePreviews.kt`; an overlay of `ShellOverlays`, the
+  shell's keys go to `Welcome.key` while it shows): welcome, the account (the device-link QR card, « Plus tard »), the
+  player's style (two live previews drawn in one Canvas each, « Île » and « Verre », after the owner's mock-ups; picking
+  calls `PlayerStylePrefs.set`), the look (appearance, presets, accent), Ketmix, Discord/Last.fm (« Ouvrir Connexions »),
+  done. Enter/→ on, ← back, Échap skips, 1/2 pick a player, a sideways drag turns the page. `Welcome.prepare` runs before
+  the settings load: a PC without `shared_prefs/ketvoice_settings.json` sees everything, an update sees only the player's
+  style, once (`onboardingDone` and `playerStyle` in the `desktop` preferences). Settings › À propos › « Revoir l'accueil ».
+- **Canvas on hover** (`ui/HoverCanvas.kt`): `Artwork(canvas = track | canvasAlbum = ref, hovered = …)` lays the Canvas
+  over the cover in its own box (same size, corners, centre crop) after 250 ms, one at a time in the window
+  (`HoverCanvas.state`), decoded at the thumbnail's size (`decodeSide`), faded out and released on exit; never with Canvas
+  off, the owner's Canvas off for the title, reduced motion, performance mode, Windows' battery saver or the touch layout.
+  Used by compact rows, album and track shelves, library grids and lines, the songs table and the statistics.
+- **Touch layout** (`ui/TouchMode.kt`, `TouchShell.kt`, `platform/TabletPosture.kt`): Windows' slate metric (only with a
+  touch screen) and Windows 10's `TabletMode`, read every 2 s, and touch use (`TouchUse`: a touch turns it on, a while of
+  mouse movement off) feed `TouchMode`; « Disposition tactile » (Automatique / Toujours / Jamais, Settings › Écran
+  tactile) wins. The shell provides `LocalTouchMode` and a sprung `LocalTouchProgress`; `TouchSizes` grows targets to
+  44 dp, rows (album 56, compact 64, settings 52), the sidebar (280 dp, 48 dp rows; the rail 88 dp) and text by 8 %. Rows
+  play on a tap and open the menu on a long press, the ⋯ is always shown, a drag scrolls (also for a screen Windows reports
+  as a mouse), and a swipe from the left edge goes back. The player is not adapted here. Tests: `WelcomeTest`,
+  `HoverCanvasTest`, `TouchModeTest`; renders `Win21Screenshots` (`build/desktop-ui-preview/win21-*.png`).

@@ -105,9 +105,9 @@ private fun TableRow(t: Track, list: List<Track>, index: Int, striped: Boolean, 
     val bg = when { selected -> ket.accent.copy(alpha = .9f); hovered -> ket.hover; striped -> ket.fill.copy(alpha = ket.fill.alpha * .45f); else -> Color.Transparent }
     val fg = if (selected) Color.White else ket.label
     val fg2 = if (selected) Color.White.copy(alpha = .85f) else ket.secondary
-    Row(Modifier.fillMaxWidth().height(40.dp).clip(RoundedCornerShape(6.dp)).background(bg).hoverable(source)
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(40.dp, 56.dp)).clip(RoundedCornerShape(6.dp)).background(bg).hoverable(source)
         .trackInteractions(t, list, index, onSelect).padding(horizontal = 8.dp).testTag("row:${t.id}"), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(44.dp)) { Artwork(CoverSources.track(t), 30.dp, radius = 4.dp) }
+        Box(Modifier.width(44.dp)) { Artwork(CoverSources.track(t), 30.dp, radius = 4.dp, canvas = t, hovered = hovered) }
         Cell(t.title, Modifier.weight(3f), if (playing && !selected) ket.accent else fg, FontWeight.Medium)
         Cell(t.artist, Modifier.weight(2f), fg2)
         Cell(t.album, Modifier.weight(2f), fg2)
@@ -153,8 +153,9 @@ fun AlbumsPage() {
             actions.collectionMenu { songs.filter { it.album.equals(a.title, true) } }
         } }) { a ->
         val list = { songs.filter { it.album.equals(a.title, true) } }
+        val first = remember(songs, a) { songs.firstOrNull { it.album.equals(a.title, true) } }
         androidx.compose.foundation.layout.BoxWithConstraints { AlbumCard(a, maxWidth, { nav.push(Route.Album(a)) }, { actions.play(list(), 0) },
-            menu = { actions.collectionMenu { list() } }) }
+            menu = { actions.collectionMenu { list() } }, canvas = first) }
     }
 }
 
@@ -223,10 +224,10 @@ private fun LibraryLine(title: String, subtitle: String, cover: String?, round: 
     val ket = LocalKet.current
     val (source, hovered) = rememberHover()
     val menus = LocalMenu.current
-    Row(Modifier.fillMaxWidth().height(64.dp).clip(RoundedCornerShape(8.dp)).background(if (hovered) ket.hover else Color.Transparent)
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(64.dp, 72.dp)).clip(RoundedCornerShape(8.dp)).background(if (hovered) ket.hover else Color.Transparent)
         .hoverable(source).then(if (menu != null) Modifier.contextMenu(menus, menu) else Modifier).clickable(onClick = onOpen)
         .padding(horizontal = 8.dp).testTag(tag), verticalAlignment = Alignment.CenterVertically) {
-        Artwork(cover, 48.dp, radius = if (round) 24.dp else 6.dp)
+        Artwork(cover, 48.dp, radius = if (round) 24.dp else 6.dp, canvasAlbum = if (round) null else AlbumRef(null, title, subtitle, cover), hovered = hovered)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             KText(title, Ket27Desk.Type.subheadline, weight = FontWeight.Medium, translate = false)

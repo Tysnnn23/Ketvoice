@@ -594,7 +594,7 @@ private fun StemSettings() {
 private fun ModelRow(label: String, pack: com.ketvoice.app.stems.ModelPack, state: com.ketvoice.app.stems.ModelPack.State, tag: String,
                      onDelete: (com.ketvoice.app.stems.ModelPack) -> Unit) {
     val ket = LocalKet.current
-    Row(Modifier.fillMaxWidth().height(44.dp).settingTarget(label).clickable {
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(44.dp, 52.dp)).settingTarget(label).clickable {
         when (state) {
             com.ketvoice.app.stems.ModelPack.State.Ready -> onDelete(pack)
             is com.ketvoice.app.stems.ModelPack.State.Downloading -> pack.cancel()
@@ -619,7 +619,7 @@ internal fun ChoiceRow(label: String, selected: Int, options: List<String>, tag:
     val ket = LocalKet.current
     val menu = LocalMenu.current
     val origin = remember { arrayOf(androidx.compose.ui.geometry.Offset.Zero) }
-    Row(Modifier.fillMaxWidth().height(44.dp).settingTarget(label)
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(44.dp, 52.dp)).settingTarget(label)
         .onGloballyPositioned { origin[0] = it.positionInWindow() + androidx.compose.ui.geometry.Offset(it.size.width.toFloat() - 240f, it.size.height.toFloat()) }
         .clickable {
             menu.open(options.mapIndexed { i, o -> MenuItem(o, if (i == selected) com.ketvoice.app.ui.common.KetIcons.Check else null, tag = "$tag:$i", translate = translate) { onPick(i) } },
@@ -646,7 +646,7 @@ internal fun Hairline() {
 @Composable
 internal fun SettingRow(label: String, value: String) {
     val ket = LocalKet.current
-    Row(Modifier.fillMaxWidth().height(44.dp).settingTarget(label).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(44.dp, 52.dp)).settingTarget(label).padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         KText(label, Ket27Desk.Type.subheadline, Modifier.weight(1f))
         KText(value, Ket27Desk.Type.subheadline, color = ket.secondary, translate = false, weight = FontWeight.Normal)
     }
@@ -655,7 +655,7 @@ internal fun SettingRow(label: String, value: String) {
 /** A setting that is on or off: the whole row toggles, the switch shows it. */
 @Composable
 internal fun ToggleRow(label: String, on: Boolean, tag: String, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().height(44.dp).settingTarget(label).clickable { onChange(!on) }.padding(horizontal = 16.dp).testTag("toggle:$tag"),
+    Row(Modifier.fillMaxWidth().height(TouchSizes.row(44.dp, 52.dp)).settingTarget(label).clickable { onChange(!on) }.padding(horizontal = 16.dp).testTag("toggle:$tag"),
         verticalAlignment = Alignment.CenterVertically) {
         KText(label, Ket27Desk.Type.subheadline, Modifier.weight(1f))
         KetSwitch(on)

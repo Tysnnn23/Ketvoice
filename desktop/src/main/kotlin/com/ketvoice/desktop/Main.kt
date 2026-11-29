@@ -72,6 +72,9 @@ fun main(args: Array<String>) {
     }
     // French is the source language; the others come from the app's translations.json on the classpath.
     val context = android.content.Context.app
+    // Windows 2.1: the welcome screens, decided before anything is written (an earlier version's settings mean an update).
+    // The probe (the class-data archive) never shows them.
+    if (!probe) com.ketvoice.desktop.ui.Welcome.prepare(context.dataDir)
     // Every setting as the listener left it (the language included, before the texts load).
     com.ketvoice.app.data.SettingsStore.load(context)
     AppText.init(context)
@@ -107,6 +110,10 @@ fun main(args: Array<String>) {
     com.ketvoice.desktop.social.SocialFeature.register()
     // Windows 2.0: « Ketmix apprend »'s 👍/👎 after each transition (the « Ketmix » tab and a toast above the island).
     com.ketvoice.desktop.ui.KetmixRating.register()
+    // Windows 2.1: the welcome screens (and « Revoir l'accueil »), the touch layout's setting and its detection.
+    com.ketvoice.desktop.ui.Welcome.register()
+    com.ketvoice.desktop.ui.TouchSettings.register()
+    com.ketvoice.desktop.platform.TabletPosture.start(scope)
     DesktopPlatform.open(InstanceMessage.openable(argList))
     val autostarted = Autostart.FLAG in argList
     val saved = WindowStore.fit(WindowStore.load(), WindowStore.awtScreens())

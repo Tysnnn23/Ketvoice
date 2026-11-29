@@ -110,7 +110,7 @@ internal class FluidGlide(private val state: ScrollableState) {
  * Shift + wheel (horizontal shelves) and reduced motion keep Compose's own scrolling.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-fun Modifier.fluidScroll(state: ScrollableState): Modifier = composed {
+fun Modifier.fluidScroll(state: ScrollableState): Modifier = touchDragScroll(state).composed {
     if (Motion.reduced) return@composed this
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current

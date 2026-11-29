@@ -134,12 +134,13 @@ private object CanvasPosters {
  * While [playing] is false it holds its frame (the first one at the start).
  */
 @Composable
-internal fun CanvasVideo(path: String, playing: Boolean, modifier: Modifier = Modifier, onAspect: (Float) -> Unit = {}) {
+internal fun CanvasVideo(path: String, playing: Boolean, modifier: Modifier = Modifier, onAspect: (Float) -> Unit = {}, decodeSide: Int? = null) {
     val shown = remember(path) { Animatable(0f) }
     BoxWithConstraints(modifier.clipToBounds().testTag("canvas-video")) {
         val density = LocalDensity.current
-        val w = CanvasSizing.step(with(density) { maxWidth.toPx() }.toInt())
-        val h = CanvasSizing.step(with(density) { maxHeight.toPx() }.toInt())
+        // A hover Canvas (Windows 2.1) decodes at its thumbnail's own size, not at the player's steps.
+        val w = decodeSide ?: CanvasSizing.step(with(density) { maxWidth.toPx() }.toInt())
+        val h = decodeSide ?: CanvasSizing.step(with(density) { maxHeight.toPx() }.toInt())
         val playback = remember(path, w, h) { CanvasPlayback(File(path), w, h).start() }
         DisposableEffect(playback) { onDispose { playback.close() } }
         playback.playing = playing
