@@ -250,7 +250,7 @@ internal fun AlbumPage(request: CatalogRequest, page: CatalogPage?, tracks: List
                     }
                 }
                 // Visuals and framing (verified owner) sit with Share in one capsule of glass.
-                com.ketvoice.app.ui.common.GlassButtonPad(height = 44.dp, actions = listOfNotNull(
+                com.ketvoice.app.ui.common.GlassButtonPad(height = 44.dp, inBar = true, actions = listOfNotNull(
                     com.ketvoice.app.ui.common.PadAction(KetIcons.Appearance, "Modifier les visuels", "album-visuals") {
                         val original = page?.cover?.takeIf { it.isNotBlank() } ?: tracks.firstOrNull()?.let { art["t:${it.id}"] ?: it.coverUrl }
                         val main = com.ketvoice.app.data.MediaOverrides.mainArtist(artist)

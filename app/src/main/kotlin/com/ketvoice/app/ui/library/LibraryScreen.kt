@@ -396,7 +396,7 @@ fun LibraryScreen() {
     }
     }
     }
-    ScrollEdgeTitle(pageTitle, collapse, Modifier.align(Alignment.TopCenter), tag = "library-inline-title")
+    ScrollEdgeTitle(pageTitle, collapse, Modifier.align(Alignment.TopCenter), tag = "library-inline-title", textTop = 8.dp)
     CompositionLocalProvider(com.ketvoice.app.glass.LocalBackdropLayer provides backdrop) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {

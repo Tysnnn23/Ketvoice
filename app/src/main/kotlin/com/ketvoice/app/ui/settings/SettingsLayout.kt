@@ -35,6 +35,8 @@ import com.ketvoice.app.ui.common.KetIcons
 import com.ketvoice.app.ui.common.Text
 
 internal val LocalSettingsCategory = staticCompositionLocalOf<SettingsCategory?> { null }
+/** The scroll of the settings page shown, read by its bar: the hairline is there only while content is under it. */
+internal val LocalSettingsScroll = staticCompositionLocalOf { androidx.compose.foundation.ScrollState(0) }
 internal val LocalSettingsTopInset = staticCompositionLocalOf { 0.dp }
 /** The row a search result asked for (8.4): it scrolls into view and lights up once, then the mark is cleared. */
 internal val LocalSettingsFocus = staticCompositionLocalOf<MutableState<String?>> { mutableStateOf(null) }
@@ -69,25 +71,25 @@ internal fun SettingsLayout(category: SettingsCategory?, onBack: () -> Unit, foc
     var headerHeight by remember(category) { mutableIntStateOf(0) }
     val inset = with(density) { headerHeight.toDp() }.coerceAtLeast(
         WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 72.dp)
+    val scroll = remember(category) { androidx.compose.foundation.ScrollState(0) }
     Box(Modifier.fillMaxSize().pageBackground(theme), contentAlignment = Alignment.TopCenter) {
-        CompositionLocalProvider(LocalSettingsCategory provides category, LocalSettingsTopInset provides inset, LocalSettingsFocus provides focus) {
+        CompositionLocalProvider(LocalSettingsScroll provides scroll, LocalSettingsCategory provides category, LocalSettingsTopInset provides inset, LocalSettingsFocus provides focus) {
             BackdropCapture(background, Modifier.widthIn(max = 840.dp).fillMaxSize()) {
                 content()
             }
-            Ket27SettingsBar(category, onBack, Modifier.widthIn(max = 840.dp).fillMaxWidth().onSizeChanged { headerHeight = it.height })
+            Ket27SettingsBar(category, onBack, { (scroll.value / with(density) { 12.dp.toPx() }).coerceIn(0f, 1f) }, Modifier.widthIn(max = 840.dp).fillMaxWidth().onSizeChanged { headerHeight = it.height })
         }
     }
 }
 
 /**
- * Ket 27: the bar of an iOS 27 page once content scrolls under it — one uniform, nearly solid
- * bar, a glass back button and the title of the page in its middle. The root page keeps its
+ * Ket 27: the bar of an iOS 27 page — uniform and solid, closed by a hairline once content scrolls under it ([under], 0..1) —, a glass back button and the title of the page in its middle. The root page keeps its
  * title large, in the content.
  */
 @Composable
-private fun Ket27SettingsBar(category: SettingsCategory?, onBack: () -> Unit, modifier: Modifier) {
+private fun Ket27SettingsBar(category: SettingsCategory?, onBack: () -> Unit, under: () -> Float, modifier: Modifier) {
     val theme = LocalTheme.current
-    Column(modifier.background(theme.background.copy(alpha = .94f)).testTag("ket27-settings-bar")) {
+    Column(modifier.background(theme.background).testTag("ket27-settings-bar")) {
         Box(Modifier.fillMaxWidth().statusBarsPadding().height(54.dp).padding(horizontal = Ket27.Metrics.margin)) {
             com.ketvoice.app.ui.common.LiquidGlassButton(onBack, Modifier.align(Alignment.CenterStart).size(44.dp)) {
                 Icon(KetIcons.ChevronRight, "Retour", tint = theme.onBackground,
@@ -96,7 +98,7 @@ private fun Ket27SettingsBar(category: SettingsCategory?, onBack: () -> Unit, mo
             if (category != null) Text(category.title, color = theme.onBackground, style = Ket27.Type.headline, maxLines = 1,
                 modifier = Modifier.align(Alignment.Center).padding(horizontal = 56.dp).semantics { heading() })
         }
-        Box(Modifier.fillMaxWidth().height(.5.dp).background(theme.hairline))
+        Box(Modifier.fillMaxWidth().height(.5.dp).graphicsLayer { alpha = under() }.background(theme.hairline))
     }
 }
 
@@ -132,7 +134,7 @@ internal fun Modifier.settingsGroup(): Modifier {
 @Composable
 internal fun SettingsHome(connected: Boolean, name: String, onResult: (SettingEntry) -> Unit = {}, onCategory: (SettingsCategory) -> Unit) {
     val theme = LocalTheme.current
-    Column(Modifier.fillMaxSize().testTag("settings-home").verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxSize().testTag("settings-home").verticalScroll(LocalSettingsScroll.current)
         .navigationBarsPadding().padding(horizontal = Ket27.Metrics.margin).padding(top = LocalSettingsTopInset.current + 8.dp, bottom = 32.dp)) {
         Text("Réglages", color = theme.onBackground, style = Ket27.Type.largeTitle,
             modifier = Modifier.padding(start = 4.dp, bottom = 14.dp).semantics { heading() }.testTag("ket27-large-title"))

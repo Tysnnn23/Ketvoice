@@ -46,8 +46,8 @@ class DesignRulesTest {
         assertTrue(QueueSelection.removals(ids, 2, emptySet()).isEmpty())
     }
 
-    @Test fun theScrollEdgesEaseOutWithoutALine() {
-        val top = ScrollEdge.stops(ScrollEdge.TOP_ALPHA, fromEdge = true)
+    @Test fun theScrollEdgeUnderTheStatusBarEasesOutWithoutALine() {
+        val top = ScrollEdge.stops(ScrollEdge.TOP_ALPHA)
         assertEquals(ScrollEdge.TOP_ALPHA, top.first().second, 1e-6f)
         assertEquals(0f, top.last().second, 1e-6f)
         for (i in 1 until top.size) assertTrue(top[i].second <= top[i - 1].second)
@@ -55,8 +55,6 @@ class DesignRulesTest {
         val steps = (1 until top.size).map { top[it - 1].second - top[it].second }
         assertTrue("last step ${steps.last()}", steps.last() < .03f)
         assertTrue(steps.max() > steps.last() * 4f)
-        val bottom = ScrollEdge.stops(ScrollEdge.BOTTOM_ALPHA, fromEdge = false)
-        assertEquals(0f, bottom.first().second, 1e-6f); assertEquals(ScrollEdge.BOTTOM_ALPHA, bottom.last().second, 1e-6f)
     }
 
     @Test fun glassSettlesWithOneSmallOvershootAndTheSwitchBecomesALens() {

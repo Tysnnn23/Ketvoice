@@ -24,16 +24,20 @@ import kotlin.math.ceil
  * glass (drawing the page again under it and blurring it) touches about a ninth of the pixels. The material itself
  * (the Liquid 27 shader: lens, rim light, milk) still runs at full size, so its edges stay sharp.
  *
- * The fraction is a third of each side (11 % of the pixels), a quarter (6 %) in the performance mode
- * (and so during the automatic economy mode). It is never smaller than what the blur can hide: the blur that is left
- * at the small size keeps at least [MIN_SMALL_SIGMA] pixels, so the clearest glass, which barely blurs, keeps more
- * of its resolution, and a glass that does not blur keeps all of it. Android 11 keeps [SoftBlur], which already
- * blurs a small copy; Android 12+ alone uses this.
+ * The fraction is the smallest the blur can hide: the blur left on the small copy keeps [SMALL_SIGMA] pixels
+ * ([ECONOMY_SMALL_SIGMA] in the performance and automatic economy modes), so on a dense screen the tab bar takes about a
+ * fifth of each side (4 % of the pixels) and a menu, which blurs more, the floor, [NORMAL] or [ECONOMY]. The clearest
+ * glass, which barely blurs, keeps more of its resolution, and a glass that does not blur keeps all of it. Android 11
+ * keeps [SoftBlur], which already blurs a small copy; Android 12+ alone uses this.
  */
 internal object GlassResolution {
-    const val NORMAL = 1f / 3f
-    const val ECONOMY = .25f
-    /** The Gaussian sigma, in pixels of the small copy, that hides a bilinear enlargement. */
+    const val NORMAL = 1f / 6f
+    const val ECONOMY = 1f / 8f
+    /** The size of the still copy a menu or a sheet lies on ([FrozenBackdrop]). */
+    const val STILL = .25f
+    /** The Gaussian sigma, in pixels of the small copy: well over what hides a bilinear enlargement ([MIN_SMALL_SIGMA]). */
+    const val SMALL_SIGMA = 2f
+    const val ECONOMY_SMALL_SIGMA = 1.4f
     const val MIN_SMALL_SIGMA = 1f
     /** Above this fraction a separate small pass is not worth it: the glass keeps its full size. */
     const val FULL_FROM = .8f
@@ -42,7 +46,7 @@ internal object GlassResolution {
     fun scale(blurPx: Float, economy: Boolean, api: Int = GlassCompat.api): Float {
         if (api < Build.VERSION_CODES.S || !blurPx.isFinite() || blurPx <= 0f) return 1f
         val sigma = SoftBlur.sigma(blurPx)
-        val wanted = maxOf(if (economy) ECONOMY else NORMAL, MIN_SMALL_SIGMA / sigma)
+        val wanted = maxOf(if (economy) ECONOMY else NORMAL, (if (economy) ECONOMY_SMALL_SIGMA else SMALL_SIGMA) / sigma)
         return if (wanted >= FULL_FROM) 1f else wanted
     }
 
@@ -51,7 +55,7 @@ internal object GlassResolution {
      * once enlarged (a radius becomes the sigma 0.577 r + 0.5, see [SoftBlur.sigma]).
      */
     fun smallRadius(blurPx: Float, scale: Float): Float =
-        ((SoftBlur.sigma(blurPx) * scale - .5f) / .57735f).coerceAtLeast(0f)
+        SoftBlur.radius(SoftBlur.sigma(blurPx) * scale)
 
     /** The size of the small copy of a glass of [width] × [height] pixels. */
     fun smallSize(width: Float, height: Float, scale: Float): IntSize =

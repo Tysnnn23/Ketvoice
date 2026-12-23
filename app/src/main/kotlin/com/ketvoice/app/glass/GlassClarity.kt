@@ -18,10 +18,12 @@ import com.ketvoice.app.data.AppSettings
 object GlassClarity {
     const val MIN = 0f
     const val MAX = 1f
-    /** The look Ketvoice always had (the old level 2, « Clair »). */
-    const val DEFAULT = .2f
+    /** The regular glass, the middle of the travel, as on iOS 27. */
+    const val DEFAULT = .5f
+    /** The default before the glass of iOS 27: a stored value of exactly this was never chosen (see [fromStored]). */
+    const val OLD_DEFAULT = .2f
     /** Fully frosted (the old level 6); past it the glass turns opaque. */
-    const val FROSTED = .6f
+    const val FROSTED = .7f
     /** Where « Teinté » of 7.1 lands, and the least Android's high-contrast text allows. */
     const val TINTED = .9f
     /** Ticks felt along the slider's travel. */
@@ -29,12 +31,30 @@ object GlassClarity {
 
     fun sanitize(position: Float): Float = if (position.isFinite()) position.coerceIn(MIN, MAX) else DEFAULT
 
+    /**
+     * A stored intensity. Settings are written whole, so the old default is found on every phone whose listener never
+     * touched the slider: it becomes the middle. Any other value is a choice and stays where it was put.
+     */
+    fun fromStored(position: Float): Float = if (position == OLD_DEFAULT) DEFAULT else sanitize(position)
+
+    /**
+     * What is written, synced and backed up. The default is written as [OLD_DEFAULT], "not chosen": this version reads it
+     * as the middle, and an older one, on another phone or from a backup, as its own default. A chosen intensity is
+     * therefore never written as exactly that value.
+     */
+    fun toStored(position: Float): Float = sanitize(position).let {
+        if (it == DEFAULT) OLD_DEFAULT else if (it == OLD_DEFAULT) OLD_DEFAULT + 1e-4f else it }
+
+    /** The slider's middle holds the thumb a little, so the regular glass is easy to come back to. */
+    fun settle(position: Float): Float = sanitize(position).let { if (kotlin.math.abs(it - DEFAULT) < .012f) DEFAULT else it }
+
     /** The intensity every glass surface draws with right now: high-contrast text lifts it to [TINTED]. */
     val position: Float get() = sanitize(AppSettings.glassIntensity.value).let { if (HighContrastText.on.value) maxOf(it, TINTED) else it }
 
     /** The position of a setting of 6.0 to 7.4: a level of 0..6, and whether « Teinté » was on. */
     fun fromLevel(level: Int, tinted: Boolean): Float {
-        val clear = level.coerceIn(0, 6) * (FROSTED / 6f)
+        val l = level.coerceIn(0, 6)
+        val clear = if (l <= 2) DEFAULT * l / 2f else DEFAULT + (FROSTED - DEFAULT) * (l - 2) / 4f
         return if (tinted) TINTED + (MAX - TINTED) * frost(clear) else clear
     }
 
@@ -68,10 +88,6 @@ object GlassClarity {
      */
     fun fromLegacyTint(tint: Float): Float = DEFAULT + (FROSTED - DEFAULT) * GlassTuning.sanitize(tint)
 
-    /** Blur under the Liquid 27 pass never goes below this; clearer glass lowers the floor. */
-    fun minimumBlurPx(position: Float = this.position): Float =
-        Ket27Glass.MIN_BLUR_PX - (Ket27Glass.MIN_BLUR_PX - CLEAREST_BLUR_PX) * clarity(position)
-
     /** Strength of the veil of the blurred fallback (below Android 13, performance mode). */
     fun fallbackVeil(dark: Boolean, position: Float = this.position, role: GlassRole = GlassRole.Control): Float =
         maxOf(GlassTuning.fallbackTint(frost(position), dark) * (1f - FALLBACK_CLEARING * clarity(position)), body(role, position))
@@ -85,18 +101,17 @@ object GlassClarity {
         val p = sanitize(position)
         return when {
             p < .05f -> "Très transparent"
-            p < .14f -> "Transparent"
-            p < .28f -> "Standard"
-            p < .42f -> "Légèrement teinté"
-            p < .62f -> "Teinté"
-            p < .84f -> "Très teinté"
+            p < .42f -> "Transparent"
+            p < .58f -> "Standard"
+            p < .68f -> "Légèrement teinté"
+            p < .80f -> "Teinté"
+            p < .94f -> "Très teinté"
             else -> "Le plus lisible"
         }
     }
 
-    const val CLEAREST_BLUR_PX = 5f
-    const val OPAQUE_BODY = .72f
-    const val SHEET_BODY = .84f
+    const val OPAQUE_BODY = .76f
+    const val SHEET_BODY = .72f
     const val SHEET_OPAQUE_BODY = .93f
     private const val FALLBACK_CLEARING = .45f
     private const val STATIC_CLEARING = .16f

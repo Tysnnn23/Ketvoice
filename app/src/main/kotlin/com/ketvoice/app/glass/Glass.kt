@@ -16,8 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -155,7 +161,9 @@ data class GlassParams(
      * 0..1: the glass is held as a lens (the selection of the tab bar, the thumb of a switch under a finger):
      * it clears and magnifies what is under it. A pressed button only uses [opticalPressure].
      */
-    val lens: Float = 0f
+    val lens: Float = 0f,
+    /** This lens carries a label (the tab bar's): it keeps enough of the glass's own light for the label to read. */
+    val lensUnderLabel: Boolean = false
 ) {
     companion object {
         /**
@@ -342,7 +350,7 @@ private fun GlassPanelBody(
         1 -> params.copy(blurPx = maxOf(params.blurPx, 26f), tintAlpha = if (params.dark) .16f else .12f,
             refractionHeightDp = 3f, refractionAmountDp = 4f)
         // Defined borders replace drop and inner shadows; the blur follows Clear ↔ Tinted.
-        GlassStyles.LIQUID_27 -> Ket27Glass.regular(params, level)
+        GlassStyles.LIQUID_27 -> Ket27Glass.regular(params, level, androidx.compose.ui.platform.LocalDensity.current.density)
         else -> params
     }
     if (styledParams.role == GlassRole.Panel) {
@@ -414,7 +422,7 @@ private fun GlassPanelBody(
     // Compose par-dessus (sinon double contour artificiel).
     val edge = if (enabled && !agsl) {
         // Liquid 27 fallbacks keep the defined border that replaces the drop shadow.
-        if (liquid27) Modifier.border(.75.dp, liquid27Hairline(params.dark), shape)
+        if (liquid27) Modifier.liquid27Edge(shape, params.dark)
         else Modifier.border(.5.dp, hairline, shape)
     } else Modifier
     // Liquid 27 touch response: observed (never consumed) so every control keeps its gestures.
@@ -448,6 +456,7 @@ private fun GlassPanelBody(
         Box(
             modifier = modifier.then(touchLight)
                 .then(if (softBlur != null) Modifier.onGloballyPositioned { softBlur.panel = it } else Modifier)
+                .then(if (export != null) Modifier.placedFor { export } else Modifier)
                 .drawBackdrop(
                 backdrop = reduced ?: backdrop,
                 shape = { shape },
@@ -493,13 +502,13 @@ private fun GlassPanelBody(
                         HighlightStyle.Default(
                             params.highlightIntensity,
                             // Liquid 27's highlight follows the tilt here too (read in this draw-phase lambda only).
-                            if (liquid27) params.highlightAngle + GlassLight.degrees() - GlassLight.REST_DEGREES
+                            if (liquid27) GlassLight.degrees()
                             else params.highlightAngle,
                             params.highlightFalloff
                         )
                     )
                 },
-                shadow = { if (params.shadow) Shadow.Default else null },
+                shadow = { if (!params.shadow) null else if (!liquid27) Shadow.Default else if (params.dark) Ket27Glass.LIFT_DARK else Ket27Glass.LIFT_LIGHT },
                 innerShadow = { if (params.innerShadow && !agsl) InnerShadow.Default else null },
                 onDrawBackdrop = { drawBackdrop ->
                     if (softBlur == null) drawBackdrop() else with(softBlur) {
@@ -515,7 +524,7 @@ private fun GlassPanelBody(
                         drawRect(sheen)
                     }
                 }
-            )
+            ).then(edge)
         ) {
             Box(Modifier.background(Color.Transparent, shape)) { content() }
         }
@@ -572,19 +581,35 @@ private class Liquid27Touch {
     val press = Animatable(0f)
 }
 
-/** Liquid 27 fallback border: lit top edge, faint opposite edge, no shadow. */
-private fun liquid27Hairline(dark: Boolean): Brush = Brush.linearGradient(listOf(
-    Color.White.copy(alpha = if (dark) .30f else .70f),
-    Color.White.copy(alpha = if (dark) .06f else .18f),
-    Color.White.copy(alpha = if (dark) .16f else .42f)))
+/**
+ * The edge of the Liquid 27 shader where it cannot run (Android 11 and 12, reduced motion, glass off), drawn with two
+ * strokes: the contour, darker than the glass and stronger on its sides, and just inside it the highlight, top and bottom.
+ */
+private fun Modifier.liquid27Edge(shape: Shape, dark: Boolean): Modifier = drawWithCache {
+    val line = .75.dp.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val clip = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
+    val within = shape.createOutline(androidx.compose.ui.geometry.Size((size.width - 2 * line).coerceAtLeast(0f), (size.height - 2 * line).coerceAtLeast(0f)), layoutDirection, this)
+    fun vertical(end: Color, side: Color) = Brush.verticalGradient(0f to end, .3f to side, .7f to side, 1f to end)
+    val contour = if (dark) vertical(Color.Black.copy(alpha = .14f), Color.Black.copy(alpha = .40f))
+        else vertical(Color.Black.copy(alpha = .10f), Color.Black.copy(alpha = .20f))
+    val light = vertical(Color.White.copy(alpha = if (dark) .30f else .75f), Color.White.copy(alpha = if (dark) .05f else .10f))
+    onDrawWithContent {
+        drawContent()
+        clipPath(clip) {
+            drawOutline(outline, contour, style = Stroke(line * 2f))
+            translate(line, line) { drawOutline(within, light, style = Stroke(line * 1.4f)) }
+        }
+    }
+}
 
 /** Persisted values of `AppSettings.glassStyle`. */
 /**
  * The regular glass of iOS 27, from Apple's design kit: a surface at 70 % of white (light) or of
  * #1A1A1A (dark) — less see-through and more diffused than iOS 26's —, a soft shadow 8 dp below
- * (25 % of black in light, 45 % in dark) and no inner shadow; the half-point edge ring and the
- * specular highlight are drawn by the Liquid 27 shader. The Clear ↔ Tinted setting moves the
- * surface from 55 % to 85 %, as the Liquid Glass slider of iOS 27 does.
+ * (25 % of black in light, 45 % in dark) and no inner shadow, for the static glass; over a live backdrop the
+ * edge and the highlights are drawn by the Liquid 27 shader ([Glass27]) and the shadow is only a faint lift. The
+ * Clear ↔ Tinted setting moves the surface from 55 % to 85 %, as the Liquid Glass slider of iOS 27 does.
  */
 internal object Ket27Glass {
     const val SURFACE = .70f
@@ -593,18 +618,22 @@ internal object Ket27Glass {
     const val SHADOW_LIGHT = .25f
     const val SHADOW_DARK = .45f
     const val ELEVATION_DP = 8f
-    const val MIN_BLUR_PX = 14f
 
     /** Surface opacity for a transparency level ([GlassClarity]); the default level gives Apple's 70 %. */
     fun surface(level: Float): Float =
         SURFACE - (SURFACE - CLEAREST) * GlassClarity.clarity(level) +
             (MOST_TINTED - SURFACE) * GlassClarity.frost(level)
 
-    fun regular(params: GlassParams, level: Float): GlassParams = params.copy(
-        tintAlpha = surface(level), shadow = true, innerShadow = false, elevationDp = ELEVATION_DP,
+    fun regular(params: GlassParams, level: Float, density: Float = 1f): GlassParams = params.copy(
+        tintAlpha = surface(level), shadow = params.shadow, innerShadow = false, elevationDp = ELEVATION_DP,
         shadowAlpha = if (params.dark) SHADOW_DARK else SHADOW_LIGHT,
-        blurPx = maxOf(liquid27BlurPx(GlassClarity.frost(level), params.role), GlassClarity.minimumBlurPx(level)),
+        // Held as a lens the glass clears: what is under it stays sharp.
+        blurPx = liquid27BlurPx(level, params.role, density) * (1f - GlassTuning.sanitize(params.lens)),
         highlightAlpha = maxOf(params.highlightAlpha, .6f))
+
+    /** The soft lift under a floating glass: iOS 27 leans on the edge, the shadow only settles it on the page. */
+    val LIFT_LIGHT = Shadow(radius = 12.dp, offset = androidx.compose.ui.unit.DpOffset(0.dp, 3.dp), color = Color.Black.copy(alpha = .05f))
+    val LIFT_DARK = LIFT_LIGHT.copy(color = Color.Black.copy(alpha = .16f))
 }
 
 object GlassStyles {

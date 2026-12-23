@@ -60,7 +60,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -74,6 +73,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
@@ -86,6 +86,7 @@ import com.ketvoice.app.data.AppSettings
 import com.ketvoice.app.data.ArtworkRepo
 import com.ketvoice.app.glass.GlassParams
 import com.ketvoice.app.glass.GlassPanel
+import com.ketvoice.app.glass.liquidPull
 import com.ketvoice.app.ui.motion.Haptics
 import com.ketvoice.app.player.Player
 import com.ketvoice.app.theme.Ket27
@@ -138,12 +139,7 @@ fun MiniPlayerPill(
                 val placeable = measurable.measure(constraints.copy(minHeight = h, maxHeight = h))
                 layout(placeable.width, placeable.height) { placeable.place(0, 0) }
             }
-            .onGloballyPositioned { AppUi.miniPlayerBounds.value = it.boundsInRoot() }
-            .shadow(
-                elevation = if (th.isDark) 2.dp else 4.dp,
-                shape = pillShape,
-                spotColor = Color.Black.copy(alpha = 0.14f)
-            ),
+            .onGloballyPositioned { AppUi.miniPlayerBounds.value = it.boundsInRoot() },
         shape = pillShape,
         params = GlassParams.pill(dark = th.isDark),
         enabled = AppSettings.liquidGlass.value
@@ -159,7 +155,7 @@ fun MiniPlayerPill(
                             androidx.compose.ui.semantics.CustomAccessibilityAction(com.ketvoice.app.data.AppText.t("Précédent")) { Player.previous(); true })
                     }
                     .clickable(noRipple, null) { onOpen() }
-                    .padding(start = 6.dp, end = 12.dp),
+                    .foldPadding(fold),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The cover comes alive as its Canvas when the title has one and motion is welcome.
@@ -170,12 +166,12 @@ fun MiniPlayerPill(
                 val coverPlace = Modifier.onGloballyPositioned { AppUi.miniCoverBounds.value = it.boundsInRoot() }
                 // The mini-player shows the mix too (7.3): both covers side by side with a wave between them.
                 Box(Modifier.foldScale { (MINI_COVER - 12.dp * fold()) / MINI_COVER }) {
-                com.ketvoice.app.ui.player.MiniMixCovers(current, coverSize, if (compact) 999.dp else 9.dp) {
-                    if (canvas != null) Box(coverPlace.size(coverSize).clip(RoundedCornerShape(if (compact) 999.dp else 9.dp))
+                com.ketvoice.app.ui.player.MiniMixCovers(current, coverSize, if (compact) 999.dp else 11.dp) {
+                    if (canvas != null) Box(coverPlace.size(coverSize).clip(RoundedCornerShape(if (compact) 999.dp else 11.dp))
                         .testTag("mini-canvas")) {
                         com.ketvoice.app.ui.player.ArtworkCanvas(current.copy(coverUrl = cover), canvas, ps.isPlaying, Modifier.fillMaxSize())
-                    } else Box(coverPlace.size(coverSize).clip(RoundedCornerShape(if (compact) 999.dp else 9.dp))) {
-                        Cover(current.title, cover, size = coverSize, radius = if (compact) 999.dp else 9.dp)
+                    } else Box(coverPlace.size(coverSize).clip(RoundedCornerShape(if (compact) 999.dp else 11.dp))) {
+                        Cover(current.title, cover, size = coverSize, radius = if (compact) 999.dp else 11.dp)
                     }
                 }
                 }
@@ -208,7 +204,8 @@ fun MiniPlayerPill(
                             current.artist,
                             localize = false,
                             style = T.sub.copy(fontSize = 12.5.sp),
-                            color = th.secondary,
+                            // Ink let through a little, not a fixed grey: it stays readable over any cover.
+                            color = th.onBackground.copy(alpha = if (th.isDark) .88f else .80f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -228,6 +225,7 @@ fun MiniPlayerPill(
 
             // Ligne de progression animée (composant isolé du tic)
             MiniProgressLine(
+                start = if (compact) 45.dp else 64.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -247,12 +245,7 @@ private fun MiniPlayerCompact(modifier: Modifier = Modifier, onOpen: () -> Unit)
     val pillShape = RoundedCornerShape(999.dp)
     GlassPanel(
         modifier = modifier
-            .height(52.dp)
-            .shadow(
-                elevation = if (th.isDark) 1.dp else 3.dp,
-                shape = pillShape,
-                spotColor = Color.Black.copy(alpha = 0.12f)
-            ),
+            .height(52.dp),
         shape = pillShape,
         params = GlassParams.pill(blur = 20f, dark = th.isDark),
         enabled = AppSettings.liquidGlass.value
@@ -341,16 +334,16 @@ private fun MiniExtras(extras: List<com.ketvoice.app.ui.player.MiniAction>) {
 
 /** Fine ligne de progression sous le mini-lecteur — collecte la position indépendamment. */
 @Composable
-private fun MiniProgressLine(modifier: Modifier = Modifier) {
+private fun MiniProgressLine(modifier: Modifier = Modifier, start: Dp = 18.dp) {
     // Interpolation linéaire continue : plus aucun saut entre les tics de position.
     // Read while drawing (6.6), and followed in an effect (7.6): the line is no longer composed at each 200 ms tick.
     val smooth = rememberProgressGlide()
-    // A hairline inset from the pill's edges: a faint track and the accent filling it.
+    // A hairline under the title, clear of the cover and of the pill's curve: a faint track and the accent filling it.
     val accent = LocalTheme.current.accent
     Box(
         modifier
-            .padding(start = 18.dp, end = 18.dp, bottom = 3.dp)
-            .height(2.5.dp)
+            .padding(start = start, end = 22.dp, bottom = 3.5.dp)
+            .height(2.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(LocalTheme.current.onBackground.copy(alpha = .10f))
             .testTag("mini-progress")
@@ -484,6 +477,15 @@ private fun ChromeBody(width: Dp, fraction: () -> Float, stretch: () -> Float, c
     }
 }
 
+/** The pill's inner margins, tighter as it docks: the folded row is narrow and its title needs the room. Read while measuring only. */
+private fun Modifier.foldPadding(fold: () -> Float): Modifier = layout { measurable, constraints ->
+    val f = fold().coerceIn(0f, 1f)
+    val start = (9.dp - 2.dp * f).roundToPx()
+    val sides = start + (12.dp - 10.dp * f).roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = -sides))
+    layout((placeable.width + sides).coerceIn(constraints.minWidth, constraints.maxWidth), placeable.height) { placeable.placeRelative(start, 0) }
+}
+
 /** The mini-player's labels fade out while the pill moves, and the title comes back once it has docked (iOS 26). */
 internal fun miniLabelAlpha(f: Float): Float = if (f < .5f) (1f - f * 2f) else ((f - .5f) * 2f).coerceIn(0f, 1f)
 
@@ -521,8 +523,9 @@ private fun SearchBubble(stretchOf: () -> Float, searching: Boolean, modifier: M
     val glyphShown by remember { androidx.compose.runtime.derivedStateOf { glyphAlpha() > 0f } }
     val fieldShown by remember { androidx.compose.runtime.derivedStateOf { stretchOf() > .01f } }
     Box(modifier
-        .pressScale(min = .9f, isPressed = pressed && !searching)
-        .shadow(if (th.isDark) 0.dp else 2.5.dp, shape, spotColor = Color.Black.copy(alpha = 0.12f))
+        // Liquid glass swells under the finger and leans towards it.
+        .pressScale(min = 1f + com.ketvoice.app.ui.common.GLASS_SWELL * 1.4f, isPressed = pressed && !searching)
+        .liquidPull(!searching)
         .testTag("search-bubble")) {
         GlassPanel(Modifier.matchParentSize(), shape, GlassParams.circle(dark = th.isDark), enabled = AppSettings.liquidGlass.value) {}
         // The glyph gives way to the field as the bubble stretches.
@@ -562,12 +565,7 @@ private fun SearchCircleButton(size: androidx.compose.ui.unit.Dp, modifier: Modi
     com.ketvoice.app.ui.common.LiquidGlassButton(
         onClick = { AppUi.openSearch() },
         modifier = modifier
-            .size(size)
-            .shadow(
-                elevation = if (th.isDark) 0.dp else 2.5.dp,
-                shape = CircleShape,
-                spotColor = Color.Black.copy(alpha = 0.12f)
-            ),
+            .size(size),
         shape = CircleShape
     ) {
         Box(
@@ -691,7 +689,7 @@ internal fun GlassTabCapsule(collapsed: Boolean, modifier: Modifier = Modifier,
     ) {
         GlassPanel(
             modifier = Modifier.matchParentSize(),
-            shape = RoundedCornerShape(30.dp),
+            shape = RoundedCornerShape(percent = 50),
             params = GlassParams.navigation(dark = th.isDark),
             enabled = AppSettings.liquidGlass.value,
             export = if (lens) barGlass else null
@@ -737,11 +735,12 @@ private fun FoldedTabPill(tabs: List<TabSpec>, selected: Int, onPill: () -> Unit
             },
         contentAlignment = Alignment.Center
     ) {
-        // The selected tab's tint, as in the bar it melted from.
+        // The selected tab's wash and tint, as in the bar it melted from.
+        Box(Modifier.fillMaxSize().padding(5.dp).drawBehind { tabWash(th.isDark, 1f) })
         Icon(
             current.icon,
             contentDescription = current.label,
-            tint = th.accent,
+            tint = remember(th.accent, th.isDark) { TabPill.ink(th.accent, th.isDark) },
             modifier = Modifier.size(24.dp)
         )
     }
@@ -769,6 +768,15 @@ private fun Modifier.tabPill(pill: PillMotion, height: androidx.compose.runtime.
         alpha = TabMelt.lensAlpha(melt())
     }
 
+/** The flat selection of iOS 27 ([TabPill.wash]), a capsule filling what draws it; [shown] 0..1. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabWash(dark: Boolean, shown: Float) {
+    val wash = TabPill.wash(dark)
+    if (shown <= 0f) return
+    val round = androidx.compose.ui.geometry.CornerRadius(size.minDimension / 2f)
+    drawRoundRect(wash.copy(alpha = wash.alpha * shown), cornerRadius = round, blendMode = TabPill.WASH_MODE)
+    if (!dark) drawRoundRect(TabPill.FILL.copy(alpha = TabPill.FILL.alpha * shown), cornerRadius = round)
+}
+
 /** Places its content only while the pill is lifted: at rest the lens is not drawn at all. */
 private fun Modifier.whileLifted(pill: PillMotion): Modifier = this
     .layout { measurable, constraints ->
@@ -792,15 +800,15 @@ private fun FullTabs(modifier: Modifier, tabs: List<TabSpec>, pill: PillMotion, 
     } else lastHoverTab.intValue = -1
     Box(modifier) {
         val pillShape = RoundedCornerShape(999.dp)
-        // The flat pill: a real GlassPanel over the page (refraction, rim light, shadow), not a white capsule.
-        GlassPanel(
-            modifier = Modifier.tabPill(pill, height, melt, tabs.size)
-                // A seasonal theme (6.2): the selection wears a thin edge of its colours.
-                .then(th.season?.let { look -> with(look) { Modifier.seasonEdge(pillShape, true) } } ?: Modifier),
-            shape = pillShape,
-            params = GlassParams.selection(dark = th.isDark),
-            enabled = AppSettings.liquidGlass.value
-        ) {}
+        // The flat selection of iOS 27: a wash on the bar's own glass (no second glass), a little darker than the bar in
+        // light, clearly darker in dark, where the bar itself is light.
+        Box(Modifier.tabPill(pill, height, melt, tabs.size)
+            // A seasonal theme (6.2): the selection wears a thin edge of its colours.
+            .then(th.season?.let { look -> with(look) { Modifier.seasonEdge(pillShape, true) } } ?: Modifier)
+            .testTag("tab-pill-flat").drawBehind {
+                // Lifted, the wash gives way to the lens: the held selection is clear glass, not a dark disc.
+                tabWash(th.isDark, if (barGlass != null) 1f - TabPill.lensAlpha(pill.lift) else 1f)
+            })
         // Lifted, a lens of clear glass over the bar's own glass takes over, and hands back to the flat pill as it sinks.
         // It stays composed (its glass has formed once) and is laid out only while the pill is up.
         if (barGlass != null) androidx.compose.runtime.CompositionLocalProvider(com.ketvoice.app.glass.LocalBackdropLayer provides barGlass) {
@@ -839,19 +847,15 @@ private fun androidx.compose.foundation.layout.RowScope.FullTab(tab: TabSpec, is
         animationSpec = if (Motion.reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.78f, stiffness = 620f),
         label = "tabIcon"
     )
-    val iconAlpha by animateFloatAsState(
-        targetValue = if (isSel) 1f else 0.66f,
-        animationSpec = tween(Motion.duration(190)),
-        label = "tabIconAlpha"
-    )
     val lift by animateFloatAsState(
         targetValue = if (isSel) 1.2f else 0f,
         animationSpec = if (Motion.reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.8f, stiffness = 600f),
         label = "tabLift"
     )
-    // iOS tints the selected tab with the app's colour.
+    // iOS tints the selected tab with the app's colour and writes the others in full ink (iOS 27).
+    val ink = remember(th.accent, th.isDark) { TabPill.ink(th.accent, th.isDark) }
     val contentColor by animateColorAsState(
-        targetValue = if (isSel) th.accent else th.onBackground.copy(alpha = 0.76f),
+        targetValue = if (isSel) ink else th.onBackground,
         animationSpec = tween(Motion.duration(180)),
         label = "tabColor"
     )
@@ -877,7 +881,7 @@ private fun androidx.compose.foundation.layout.RowScope.FullTab(tab: TabSpec, is
         Icon(
             tab.icon,
             contentDescription = tab.label,
-            tint = contentColor.copy(alpha = iconAlpha),
+            tint = contentColor,
             modifier = Modifier
                 .size(23.dp).symbolBounce(isSel, enabled = isSel)
                 .graphicsLayer {
@@ -895,7 +899,7 @@ private fun androidx.compose.foundation.layout.RowScope.FullTab(tab: TabSpec, is
             modifier = Modifier.graphicsLayer { alpha = TabMelt.labelAlpha(melt()) },
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
-            color = contentColor.copy(alpha = iconAlpha),
+            color = contentColor,
             maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis
         )
     }
@@ -916,18 +920,12 @@ private fun CompactTabs(tabs: List<TabSpec>, height: androidx.compose.runtime.St
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val slot = maxWidth / tabs.size.coerceAtLeast(1)
-        // The same lens language survives the collapsed state instead of
-        // turning into three static icons.
-        GlassPanel(
-            Modifier
-                .offset(x = slot * pos + 5.dp)
-                .size(width = slot - 10.dp, height = height.value - 14.dp)
-                .align(Alignment.CenterStart)
-                .then(th.season?.let { look -> with(look) { Modifier.seasonEdge(RoundedCornerShape(999.dp), true) } } ?: Modifier),
-            RoundedCornerShape(999.dp),
-            GlassParams.selection(dark = th.isDark),
-            enabled = AppSettings.liquidGlass.value
-        ) {}
+        Box(Modifier
+            .offset(x = slot * pos + 5.dp)
+            .size(width = slot - 10.dp, height = height.value - 14.dp)
+            .align(Alignment.CenterStart)
+            .then(th.season?.let { look -> with(look) { Modifier.seasonEdge(RoundedCornerShape(999.dp), true) } } ?: Modifier)
+            .drawBehind { tabWash(th.isDark, 1f) })
         Row(Modifier.fillMaxSize().selectableGroup()) {
             tabs.forEach { tab ->
                 val isSel = selected == tab.index
@@ -943,7 +941,7 @@ private fun CompactTabs(tabs: List<TabSpec>, height: androidx.compose.runtime.St
                     label = "compactIcon"
                 )
                 val alpha by animateFloatAsState(
-                    targetValue = if (isSel) 1f else 0.68f,
+                    targetValue = if (isSel) 1f else 0.9f,
                     animationSpec = tween(Motion.duration(180)),
                     label = "compactAlpha"
                 )

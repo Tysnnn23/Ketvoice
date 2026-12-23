@@ -7,6 +7,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
 import com.ketvoice.app.glass.GlassParams
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
@@ -107,6 +109,24 @@ internal object TabPill {
     /** Below this lift the lens over the bar's glass is not drawn at all. */
     const val LENS_FROM = .04f
 
+    /**
+     * The flat selection on the bar's glass, drawn with [WASH_MODE]: it sets the light of the glass and keeps its colours.
+     * On a white page it is a twelfth darker than the bar and in dark clearly darker, as on iOS 27; and as its light
+     * hardly depends on the page any more, the selected label reads on it whatever scrolls beneath.
+     */
+    fun wash(dark: Boolean): Color = if (dark) Color(0xFF101114).copy(alpha = .72f) else Color(0xFFEFEFF4).copy(alpha = .85f)
+    val WASH_MODE = BlendMode.Luminosity
+
+    /** Over the wash in light, iOS's neutral fill: the selection stands out on a coloured page too. */
+    val FILL = Color(0xFF8E8E93).copy(alpha = .14f)
+
+    /** The accent as the selected tab wears it: the same hue, darker or lighter just enough to read on [wash]. */
+    fun ink(accent: Color, dark: Boolean): Color {
+        // The hardest the wash gets: over a bar on a black page in light, on a white one in dark.
+        val ground = if (dark) Color(0xFF2B2B2D) else Color(0xFFD4D4D4)
+        return com.ketvoice.app.theme.CoverLegibility.inkOn(accent, ground)
+    }
+
     /** How much of the lens shows over the flat pill: it takes over as the pill rises and hands back as it sinks. */
     fun lensAlpha(lift: Float): Float {
         val t = (((if (lift.isFinite()) lift else 0f) - .1f) / .6f).coerceIn(0f, 1f)
@@ -115,7 +135,7 @@ internal object TabPill {
 
     /** The lens: the selection's glass held clear, refracting more, with a brighter rim (the held lens of 6.0). */
     fun lensParams(dark: Boolean): GlassParams = GlassParams.selection(dark = dark).let { base ->
-        base.copy(opticalPressure = 1f, lens = 1f, blurPx = 0f, tintAlpha = base.tintAlpha * .2f,
+        base.copy(opticalPressure = 1f, lens = 1f, lensUnderLabel = true, blurPx = 0f, tintAlpha = base.tintAlpha * .2f,
             refractionHeightDp = base.refractionHeightDp + 4f, refractionAmountDp = base.refractionAmountDp + 9f,
             highlightAlpha = base.highlightAlpha + .2f)
     }

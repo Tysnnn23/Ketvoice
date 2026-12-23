@@ -66,7 +66,7 @@ fun LiquidGlassButton(
     val pressure by animateFloatAsState(if (pressed && !Motion.reduced) 1f else 0f,
         glassPressSpec(pressed, liquid27), label = "glass-button-pressure")
     val (scaleWidth, scaleHeight) = glassPressScale(pressure, liquid27)
-    Box(modifier.onSizeChanged { bounds = it }) {
+    Box(modifier.liquidPull(enabled && !plain).onSizeChanged { bounds = it }) {
         if (plain) Box(Modifier.matchParentSize().graphicsLayer { scaleX = scaleWidth; scaleY = scaleHeight }
             .clip(shape).background(plainFill(theme.isDark)))
         else GlassPanel(Modifier.matchParentSize().graphicsLayer {
@@ -124,14 +124,19 @@ internal fun LiquidGlassSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> 
             }
             CompositionLocalProvider(LocalBackdropLayer provides track) {
                 val grow = LiquidSwitchLens.size(lens)
-                GlassPanel(Modifier.offset { IntOffset((x - (if (checked) grow.width else 0.dp)).roundToPx(),
-                    (2.dp - grow.height / 2).roundToPx()) }.size(thumbWidth + grow.width, thumbHeight + grow.height),
+                val place = Modifier.offset { IntOffset((x - (if (checked) grow.width else 0.dp)).roundToPx(),
+                    (2.dp - grow.height / 2).roundToPx()) }.size(thumbWidth + grow.width, thumbHeight + grow.height)
+                val cristal = GlassLook.cristal
+                val glass = cristal || lens > .01f && PressLensLook.available()
+                if (glass) GlassPanel(place,
                     RoundedCornerShape(thumbHeight / 2 + grow.height / 2),
                     GlassParams.circle(dark = theme.isDark).copy(blurPx = 2f * (1f - lens),
                         refractionHeightDp = 6f + 4f * lens, refractionAmountDp = 8f + 8f * lens,
                         tintAlpha = LiquidSwitchLens.tint(lens), opticalPressure = lens, lens = lens,
                         shadow = false, innerShadow = false),
                     enabled = AppSettings.liquidGlass.value) {}
+                // Solid white at rest, as on iOS; under the finger it clears into the lens it covered.
+                if (!cristal) SolidThumb(if (!glass) place else place.graphicsLayer { alpha = LiquidSwitchLens.solid(lens) })
             }
         }
     }
@@ -141,6 +146,8 @@ internal fun LiquidGlassSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> 
 internal object LiquidSwitchLens {
     data class Growth(val width: androidx.compose.ui.unit.Dp, val height: androidx.compose.ui.unit.Dp)
     fun size(lens: Float): Growth { val l = lens.coerceIn(0f, 1.2f); return Growth((10f * l).dp, (6f * l).dp) }
+    /** How much of the white thumb still covers the lens: all of it at rest, none well before the press is full. */
+    fun solid(lens: Float): Float = (1f - lens * 1.8f).coerceIn(0f, 1f)
     /** Solid enough to read as a thumb at rest, nearly clear while touched. */
     fun tint(lens: Float): Float = (.18f - .13f * lens.coerceIn(0f, 1f)).coerceAtLeast(.04f)
 }

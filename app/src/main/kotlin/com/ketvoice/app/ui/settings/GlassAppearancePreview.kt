@@ -81,7 +81,7 @@ internal fun GlassTransparencyCard(modifier: Modifier = Modifier) {
         val sliderLabel = AppText.t("Intensité du verre")
         val levelLabel = AppText.t(GlassClarity.label(level))
         GlassSlider(value = level,
-            onValueChange = { AppSettings.glassIntensity.value = GlassClarity.sanitize(it) },
+            onValueChange = { AppSettings.glassIntensity.value = GlassClarity.settle(it) },
             onValueChangeFinished = { SettingsStore.save() },
             valueRange = GlassClarity.MIN..GlassClarity.MAX,
             steps = GlassClarity.TICKS,

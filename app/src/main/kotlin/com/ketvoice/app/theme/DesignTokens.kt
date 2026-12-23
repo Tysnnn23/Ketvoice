@@ -62,7 +62,7 @@ object DesignTokens {
         const val NAVIGATION_EDGE_HEIGHT_DP = 4f
         const val NAVIGATION_EDGE_AMOUNT_DP = 7f
         const val FALLBACK_LIGHT_TINT = .72f
-        const val FALLBACK_DARK_TINT = .62f
+        const val FALLBACK_DARK_TINT = .70f
         const val FALLBACK_HIGHLIGHT = .22f
         const val DISPERSION = .006f
     }

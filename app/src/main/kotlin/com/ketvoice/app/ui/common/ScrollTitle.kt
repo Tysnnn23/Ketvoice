@@ -1,6 +1,6 @@
 package com.ketvoice.app.ui.common
 
-import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -36,6 +35,11 @@ internal object ScrollTitle {
 
     /** How small the large title gets just before it hands over: four fifths of its size. */
     const val SHRUNK = .8f
+
+    /** The bar closes over the page in the first half of the hand-over, so the small title never lies on a picture. */
+    fun bar(collapse: Float): Float = ease(collapse / .5f)
+    fun label(collapse: Float): Float = ease((collapse - .4f) / .55f)
+    private fun ease(t: Float): Float = (if (t.isFinite()) t.coerceIn(0f, 1f) else 0f).let { it * it * (3f - 2f * it) }
 }
 
 /** The large title shrinks toward its leading edge and clears as [collapse] goes from 0 to 1. */
@@ -48,8 +52,8 @@ internal fun Modifier.shrinkingTitle(collapse: () -> Float): Modifier = graphics
 }
 
 /**
- * The small title of the bar, shown as the large one leaves, over the page's top edge fading out
- * as iOS 26 draws its scroll edge. It takes no touch: what is under it stays reachable.
+ * The small title of the bar, shown as the large one leaves, over the hard scroll edge of iOS 27: one uniform bar in
+ * the page's colour, closed by a hairline, once content passes under it. It takes no touch.
  */
 @Composable
 internal fun ScrollEdgeTitle(title: String, collapse: () -> Float, modifier: Modifier = Modifier, tag: String = "scroll-edge-title",
@@ -62,13 +66,17 @@ internal fun ScrollEdgeTitle(title: String, collapse: () -> Float, modifier: Mod
     val shown by remember { derivedStateOf { collapse() > .01f } }
     if (!shown) return
     val whole by remember { derivedStateOf { collapse() > .98f } }
-    Box(modifier.fillMaxWidth().graphicsLayer { alpha = collapse() }
-        .background(Brush.verticalGradient(0f to theme.background, .58f to theme.background.copy(alpha = .95f),
-            .80f to theme.background.copy(alpha = .70f), 1f to theme.background.copy(alpha = 0f)))
+    Box(modifier.fillMaxWidth().drawBehind {
+            val cover = ScrollTitle.bar(collapse())
+            drawRect(theme.background.copy(alpha = cover))
+            val line = .5.dp.toPx().coerceAtLeast(1f)
+            drawRect(theme.onBackground.copy(alpha = (if (theme.isDark) .16f else .11f) * cover), androidx.compose.ui.geometry.Offset(0f, size.height - line),
+                androidx.compose.ui.geometry.Size(size.width, line))
+        }
         .testTag(tag)) {
         Text(title, color = theme.onBackground, style = Ket27.Type.headline, maxLines = 1, overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center, localize = localize,
-            modifier = Modifier.fillMaxWidth().statusBarsPadding().padding(top = textTop, bottom = 28.dp).height(48.dp)
+            modifier = Modifier.graphicsLayer { alpha = ScrollTitle.label(collapse()) }.fillMaxWidth().statusBarsPadding().padding(top = textTop, bottom = 4.dp).height(48.dp)
                 .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = sidePadding)
                 .then(if (whole) Modifier.semantics { heading() } else Modifier.clearAndSetSemantics {}))
     }

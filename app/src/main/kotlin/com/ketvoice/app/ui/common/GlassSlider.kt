@@ -205,23 +205,25 @@ fun GlassSlider(
             }
         }
         androidx.compose.runtime.CompositionLocalProvider(com.ketvoice.app.glass.LocalBackdropLayer provides track) {
-            // The glass thumb rides on the rail as it now stands, and grows a little while held.
-            GlassPanel(
-                Modifier
-                    .layout { measurable, constraints ->
-                        val e = if (reduced) 0f else press.expansion.coerceIn(-.2f, 1.3f)
-                        val w = (thumb.toPx() + 8.dp.toPx() * e).roundToIntSafe()
-                        val h = (thumbHeight.toPx() + 4.dp.toPx() * e).roundToIntSafe()
-                        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
-                        // As wide as the slider, so the thumb is placed in physical px whatever the direction.
-                        val full = if (constraints.hasBoundedWidth) constraints.maxWidth else widthPx
-                        layout(full, placeable.height) {
-                            val physical = if (direction == LayoutDirection.Rtl) 1f - displayedFraction else displayedFraction
-                            placeable.place((railFor(widthPx.toFloat()).xOf(physical) - placeable.width / 2f).roundToIntSafe(), 0)
-                        }
+            // The thumb rides on the rail as it now stands, and grows a little while held.
+            val riding = Modifier
+                .layout { measurable, constraints ->
+                    val e = if (reduced) 0f else press.expansion.coerceIn(-.2f, 1.3f)
+                    val w = (thumb.toPx() + 8.dp.toPx() * e).roundToIntSafe()
+                    val h = (thumbHeight.toPx() + 4.dp.toPx() * e).roundToIntSafe()
+                    val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+                    // As wide as the slider, so the thumb is placed in physical px whatever the direction.
+                    val full = if (constraints.hasBoundedWidth) constraints.maxWidth else widthPx
+                    layout(full, placeable.height) {
+                        val physical = if (direction == LayoutDirection.Rtl) 1f - displayedFraction else displayedFraction
+                        placeable.place((railFor(widthPx.toFloat()).xOf(physical) - placeable.width / 2f).roundToIntSafe(), 0)
                     }
-                    // 7.5: held, the thumb hands over to its lens (PressLens), which grows out of it.
-                    .graphicsLayer { alpha = if (lens) 1f - PressLensLook.alpha(press.expansion) else 1f },
+                }
+                // 7.5: held, the thumb hands over to its lens (PressLens), which grows out of it.
+                .graphicsLayer { alpha = if (lens) 1f - PressLensLook.alpha(press.expansion) else 1f }
+            // Solid white at rest, as on iOS; Cristal keeps its own glass thumb.
+            if (!com.ketvoice.app.glass.GlassLook.cristal) SolidThumb(riding)
+            else GlassPanel(riding,
                 CircleShape,
                 GlassParams.circle(dark = theme.isDark).copy(blurPx = 2f, tintAlpha = .16f,
                     opticalPressure = pressure),
