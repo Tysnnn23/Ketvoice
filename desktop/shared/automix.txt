@@ -13,6 +13,8 @@ automix/MixKeys.kt
 automix/MixVariety.kt
 automix/MusicalKey.kt
 automix/OnsetTracker.kt
+automix/PlanTuner.kt
+automix/SoundProfile.kt
 automix/StyleCuts.kt
 automix/LyricTimes.kt
 automix/MixEditor.kt

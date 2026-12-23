@@ -255,10 +255,48 @@ internal object TransitionPlanner {
         val listener = listener(out, incoming, context)
         // 7.1: after a false ending or before a hidden title, Ketmix's own plans only look at what follows the silence.
         val restart = Endings.restarts(out.analysis)
-        val auto = automatic(if (restart) out.copy(analysis = Endings.afterGap(out.analysis!!)) else out, incoming, context, settings, listener)
+        val leaving = out.analysis?.let { out.copy(analysis = if (restart) Endings.afterGap(it) else Endings.ended(it)) } ?: out
+        val auto = automatic(leaving, incoming, context, settings, listener)
+            .let { if (listener) it else placed(it, leaving, incoming, context, settings) }
             .let { if (restart && it.mixes) it.copy(reason = it.reason + " · after a silence") else it }
         return if (listener) honour(auto, out, incoming, context, settings) else auto
     }
+
+    /** r12: the automatic style's plan at the best place [PlanTuner] foresees for it; albums, repeat and picked styles stay as they are. */
+    private fun placed(auto: MixPlan, out: MixFacts, incoming: MixFacts, context: MixContext, settings: MixSettings): MixPlan {
+        val a = out.analysis; val b = incoming.analysis
+        if (!auto.mixes || a?.profile == null || b?.profile == null || settings.style != MixStyle.Auto || settings.skippableOutroMs <= 0L) return auto
+        if (!context.effects || !context.beats || context.skipSilence || context.loop || context.sameAlbumInOrder) return auto
+        val rate = BeatAnalysis.foldedRatio(a.bpm, b.bpm)
+        val stretch = abs(context.speed * rate - 1f)
+        val fits = BlendFit.steady(a, b) && stretch <= settings.tempoRange && MixKind.Beatmatch !in context.avoid
+        val sungUntil = out.vocalEndMs?.plus(300L)
+        val clash = MusicalKey.relation(a.key, b.key) == MusicalKey.Relation.Clash
+        fun tuned(plan: MixPlan): MixPlan {
+            // A last note at full level that nothing could be blended under for want of a beat dissolves into the next title instead.
+            if (!PlanTuner.tunes(plan) && !(plan.kind == MixKind.Trim && a.hardEnding && !a.fadeOut)) return plan
+            val inTime = fits && !plan.reason.startsWith("far apart")
+            return PlanTuner.tune(plan, out, incoming, PlanTuner.Limits(end = CutBudget.musicEnd(a), sungUntil = sungUntil,
+                counts = if (inTime) BlendFit.counts(settings, stretch, clash, false, BlendFit.levelGapDb(a, b)) else IntArray(0),
+                rate = rate, inTime = inTime, crossfadeMs = settings.crossfadeMs, skippableMs = CutBudget.skippableMs(a, settings),
+                leadMs = if (a.hardEnding && !a.fadeOut) 0L else settings.vocalLeadMs)) { finished(it, a, b, out, incoming, context, sungUntil) }
+        }
+        if (auto.kind != MixKind.Rise) return tuned(auto)
+        // A build or a drop that would leave out words, as far as one can tell, or much music gives way to a blend; so does a
+        // build or a drop where the two titles can be played in time and only the ending was thought too short for it (not
+        // when it is there for a change, see MixVariety).
+        val wasteful = PlanTuner.wastes(auto, out, incoming)
+        if (!wasteful && !(fits && !MixVariety.tired(context.recentKinds, MixKind.Beatmatch))) return auto
+        val blend = tuned(automatic(out, incoming, context.copy(avoid = context.avoid + MixKind.Rise), settings, listener = false))
+        return if (wasteful || blend.kind == MixKind.Beatmatch) blend else auto
+    }
+
+    /** What every plan of Ketmix's own goes through: what was measured, the lyrics, the cut budget, the two titles' lengths. */
+    private fun finished(plan: MixPlan, a: SegmentAnalysis, b: SegmentAnalysis, out: MixFacts, incoming: MixFacts, context: MixContext, sungUntil: Long?): MixPlan =
+        checked(lyricAware(plan.copy(fromBpm = if (a.hasBeat) a.bpm else 0f, toBpm = if (b.hasBeat) b.bpm else 0f,
+            fromKey = a.key, toKey = b.key, loop = context.loop), out, incoming, sungUntil), out, incoming)
+            .let { CutBudget.keep(it, a, b, incoming, context.speed) }
+            .let { if (it.mixes && LyricTimes.voicesMeet(it, out.sungLines, incoming.sungLines)) it.copy(voicesMeet = true) else it }
 
     private fun automatic(out: MixFacts, incoming: MixFacts, context: MixContext, settings: MixSettings, listener: Boolean): MixPlan {
         val a = out.analysis
@@ -288,10 +326,7 @@ internal object TransitionPlanner {
         val clash = relation == MusicalKey.Relation.Clash
         val variant = if (context.lastVariant == 0) 1 else 0
         val beats = context.effects && context.beats && !context.skipSilence
-        fun measured(plan: MixPlan) = checked(lyricAware(plan.copy(fromBpm = if (a.hasBeat) a.bpm else 0f, toBpm = if (b.hasBeat) b.bpm else 0f,
-            fromKey = a.key, toKey = b.key, loop = context.loop), out, incoming, sungUntil), out, incoming)
-            .let { CutBudget.keep(it, a, b, incoming, context.speed) }
-            .let { if (it.mixes && LyricTimes.voicesMeet(it, out.sungLines, incoming.sungLines)) it.copy(voicesMeet = true) else it }
+        fun measured(plan: MixPlan) = finished(plan, a, b, out, incoming, context, sungUntil)
 
         // A plain fade was asked for: the same lengths and care for the singing, no effect.
         if (settings.style == MixStyle.Fade) return automatic(out, incoming, context.copy(effects = false), settings.copy(style = MixStyle.Auto), listener)

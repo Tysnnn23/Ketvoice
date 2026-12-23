@@ -228,6 +228,11 @@ class KetmixCorpusBenchTest {
         .put("loopUs", p.loopUs).put("loopFromUs", p.loopFromUs).put("bridge", p.glide != null).put("cut", p.cut).put("tail", p.tail).put("voicesMeet", p.voicesMeet)
         .put("sungUntilMs", p.sungUntilMs).put("mashup", p.mashup)
 
+    /** What [PlanTuner] foresees against the plan, without the lyrics; compared with what score.py measures. */
+    private fun foreseen(p: MixPlan, da: Long, a: SegmentAnalysis?, db: Long, b: SegmentAnalysis?): Double? =
+        if (!p.mixes || a?.profile == null || b?.profile == null) null
+        else PlanTuner.cost(p, PlanTuner.View(a, b, a.profile!!, b.profile!!, MixFacts(da, a), MixFacts(db, b))).toDouble()
+
     private fun <T> parallel(items: List<T>, work: (T) -> Unit) {
         val pool = Executors.newFixedThreadPool(System.getenv("KETVOICE_MIX_THREADS")?.toIntOrNull() ?: 2)
         try { items.map { pool.submit(Callable { work(it) }) }.forEach { it.get() } } finally { pool.shutdownNow() }
@@ -254,6 +259,7 @@ class KetmixCorpusBenchTest {
                 val made = if (rendered && job.plan.mixes) render(job.plan, job.a, job.b, depth, knows == "stems", File(sound, name)) else null
                 rows[i] = JSONObject().put("knows", knows).put("list", job.list).put("style", job.style).put("split", job.split).put("index", job.index).put("out", job.a.id).put("in", job.b.id)
                     .put("outDurationMs", job.a.durationMs).put("inDurationMs", job.b.durationMs).put("plan", json(made?.second ?: job.plan))
+                    .also { o -> foreseen(made?.second ?: job.plan, job.a.durationMs, reads.getValue(job.a.id).outro, job.b.durationMs, reads.getValue(job.b.id).intro)?.let { o.put("foreseen", it) } }
                     .put("a", reads.getValue(job.a.id).outro?.let(AnalysisStore::encode)).put("b", reads.getValue(job.b.id).intro?.let(AnalysisStore::encode))
                     .also { o -> made?.let { o.put("audio", "audio/$name").put("fromMs", it.first).put("rateHz", job.a.mix.rate) } }
             }

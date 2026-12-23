@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt, sosfiltfilt, stft
+from scipy.signal import butter, sosfilt, stft
 
 FOLDER, OUT = Path(sys.argv[1]), Path(sys.argv[2])
 SONGS = {s["id"]: s for s in json.load(open(FOLDER / "corpus.json"))["songs"]}
@@ -45,7 +45,14 @@ def k_weight(x, rate):
     return sosfilt(np.array([s1, s2]), x, axis=0)
 
 
+def halved(x, n):
+    k = len(x) // n
+    return x[:k * n].reshape(k, n, x.shape[1]).mean(axis=1)
+
+
 def loudness(x, rate, window):
+    # At half the rate: what is above 11 kHz weighs next to nothing in a loudness.
+    x, rate = halved(x, 2), rate // 2
     p = (k_weight(x, rate) ** 2).sum(axis=1)
     n = int(rate * .1)
     p = p[:len(p) // n * n].reshape(-1, n).mean(axis=1)
@@ -103,6 +110,15 @@ def audible_after(song, from_ms, floor):
 
 
 def title_level(song):
+    kept = FOLDER / "levels" / song
+    if kept.exists():
+        return float(kept.read_text())
+    level = title_level_read(song)
+    kept.parent.mkdir(exist_ok=True); kept.write_text(repr(level))
+    return level
+
+
+def title_level_read(song):
     with sf.SoundFile(FOLDER / SONGS[song]["mix"]) as f:
         x = f.read(dtype="float32", always_2d=True)
         return float(np.percentile(db(smooth(frames(x, f.samplerate), .4)), 75))
@@ -248,8 +264,9 @@ def score(row):
     s["holeSec"] = float((mo[mid] < min(pre, post) - 10).sum() * .1)
 
     # ---- bass: both under 150 Hz near their own full level at once
-    sos = butter(4, 150, "low", fs=rate, output="sos")
-    low = lambda v: db(smooth(frames(sosfilt(sos, v, axis=0), rate), .1))
+    slow = rate // 24
+    sos = butter(4, 150, "low", fs=slow, output="sos")
+    low = lambda v: db(smooth(frames(sosfilt(sos, halved(v, 24), axis=0), slow), .1))
     la, lb, lra, lrb = low(a), low(b), low(ra), low(rb)
     full_a, full_b = np.percentile(lra, 85), np.percentile(lrb[len(lrb) // 2:], 85)
     s["bassClashSec"] = float(((la > full_a - 8) & (lb > full_b - 8)).sum() * HOP)
@@ -258,7 +275,9 @@ def score(row):
     w = int(rate * .005); m = len(d2) // w
     d2, r2 = d2[:m * w].reshape(m, w).max(axis=1), r2[:m * w].reshape(m, w).max(axis=1)
     around = np.maximum.reduce([np.roll(r2, q) for q in range(-8, 9)])
-    s["clicks"] = int(((d2 > .06) & (d2 > 2.2 * around)).sum())
+    # A noise that lasts (the build of a "rise") is no click: a click stands alone.
+    hard = (d2 > .06) & (d2 > 2.2 * around)
+    s["clicks"] = int((hard & (np.convolve(hard, np.ones(41), "same") <= 4)).sum())
     # ---- colour: seconds where the highs (4-12 kHz) or the lows are gone from the sum, relative to both sides of the transition
     f, ts, z = stft(total.mean(axis=1), rate, nperseg=4096, noverlap=0)
     m2 = np.abs(z) ** 2; tt = begin + ts * 1000

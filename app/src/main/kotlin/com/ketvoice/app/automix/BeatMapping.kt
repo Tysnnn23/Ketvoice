@@ -96,15 +96,17 @@ internal object BeatMapping {
             a = at; b = step
         }
         val tolerance = max(.03, .08 * b)
-        val places = HashSet<Long>(); var on = 0; var first = Long.MAX_VALUE; var last = Long.MIN_VALUE
+        val places = HashSet<Long>(); var on = 0; var off = 0.0; var first = Long.MAX_VALUE; var last = Long.MIN_VALUE
         for (t in beats) {
             val k = Math.rint((t - a) / b).toLong()
             first = min(first, k); last = max(last, k)
-            if (abs(t - a - k * b) < tolerance) { on++; places += k }
+            if (abs(t - a - k * b) < tolerance) { on++; places += k; off += (t - a - k * b) * (t - a - k * b) }
         }
         if (on == 0) return null
         val precision = on.toDouble() / beats.size; val recall = places.size.toDouble() / (last - first + 1)
-        val regularity = 2 * precision * recall / (precision + recall) * min(1.0, beats.size / 12.0)
+        // Beats that swing around their places by more than 15 ms (a band without a click) hold two titles together less and less.
+        val loose = ((kotlin.math.sqrt(off / on) - .015) / .06).coerceIn(0.0, .5)
+        val regularity = 2 * precision * recall / (precision + recall) * min(1.0, beats.size / 12.0) * (1 - loose)
         return Grid(a + b * ((first + last) / 2), b, regularity)
     }
 
