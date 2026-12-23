@@ -73,7 +73,8 @@ object ListeningHistory {
     private var seenArtists = LinkedHashSet<String>()
     private const val MAX_SEEN_ARTISTS = 4000
 
-    fun init(context: Context) {
+    /** Synchronized (9.3): read beside the main thread as the app starts (StartWarmup); a caller that comes meanwhile waits for it. */
+    @Synchronized fun init(context: Context) {
         if (prefs != null) return
         prefs = context.getSharedPreferences("listening-history", Context.MODE_PRIVATE)
         TasteSignals.init(context)

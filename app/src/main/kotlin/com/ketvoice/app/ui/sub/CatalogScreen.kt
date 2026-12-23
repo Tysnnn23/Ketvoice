@@ -50,6 +50,8 @@ import com.ketvoice.app.ui.common.gradientFor
 import com.ketvoice.app.ui.common.TrackTitle
 import com.ketvoice.app.ui.common.EmptyState
 import com.ketvoice.app.ui.common.openTrackSearch
+import com.ketvoice.app.ui.common.collectPick
+import com.ketvoice.app.ui.common.pick
 
 @Composable
 fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
@@ -59,7 +61,9 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
     val known by ListeningHistory.knownTracks.collectAsState()
     val downloads by Downloader.items.collectAsState()
     val art by ArtworkRepo.covers.collectAsState()
-    val player by Player.state.collectAsState()
+    // Only what the page shows of the player (9.3): buffering, quality and sources change several times as a title starts.
+    val playingId by remember { Player.state.pick { it.current?.id } }.collectPick()
+    val isPlaying by remember { Player.state.pick { it.isPlaying } }.collectPick()
     // 7.5 motion75: an album fetched a moment ago (or ahead from its tile) opens with its titles at once.
     var page by remember(request) { mutableStateOf(if (request.kind == "album") CatalogPageCache.get(request) else null) }
     var loading by remember(request) { mutableStateOf(page == null && request.kind in listOf("album", "genre", "mix")) }
@@ -182,9 +186,9 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
                 }, modifier = Modifier.padding(horizontal = 10.dp).testTag("mix-save"))
             }
             itemsIndexed(tracks, key = { i, t -> "${t.id}:$i" }) { index, track ->
-                val active = player.current?.id == track.id
+                val active = playingId == track.id
                 SwipeTrackActions(track) {
-                    com.ketvoice.app.ui.common.TrackRow(track, com.ketvoice.app.data.MediaOverrides.cover(track, art["t:${track.id}"] ?: track.coverUrl), active, player.isPlaying,
+                    com.ketvoice.app.ui.common.TrackRow(track, com.ketvoice.app.data.MediaOverrides.cover(track, art["t:${track.id}"] ?: track.coverUrl), active, isPlaying,
                         { Player.playQueue(tracks, index) })
                 }
             }

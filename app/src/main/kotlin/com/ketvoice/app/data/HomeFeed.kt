@@ -36,6 +36,7 @@ object HomeFeed {
     private val _origin = MutableStateFlow("Sélections locales")
     val origin: StateFlow<String> = _origin
     @Volatile private var prefs: android.content.SharedPreferences? = null
+    private const val PREFS = "home-feed-v1"
     private const val YOUTUBE_KEY = "youtube-home"
 
     fun refreshYouTube() {
@@ -67,10 +68,9 @@ object HomeFeed {
      * 8.1: the YouTube Music home of the last start, shown at once while the remembered session is confirmed again.
      * If YouTube does not confirm it within a while, Ketvoice's own shelves come back (the saved copy stays for later).
      */
-    private fun showSavedYouTube(prefs: android.content.SharedPreferences, gson: Gson) {
+    private fun showSavedYouTube(home: List<HomeShelf>) {
         if (!AppSettings.personalizedYouTubeHome.value || !YouTubeMusicSession.remembered()) return
-        val saved = runCatching { gson.fromJson(prefs.getString(YOUTUBE_KEY, null) ?: return, Array<HomeShelf>::class.java).toList() }
-            .getOrNull()?.filter { it.tracks.isNotEmpty() }.orEmpty()
+        val saved = home.filter { it.tracks.isNotEmpty() }
         if (saved.isEmpty()) return
         showYouTube(saved)
         scope.launch {
@@ -99,10 +99,22 @@ object HomeFeed {
             .take(limit)
     }
 
+    /** What the last start saved: its titles, and the personal YouTube home. */
+    private class Saved(val pool: List<Track>, val youtube: List<HomeShelf>)
+    private var saved: Saved? = null
+
+    /** The saved Home, read once: beside the main thread as the app starts (StartWarmup, 9.3), or by the first that asks. */
+    @Synchronized private fun saved(prefs: android.content.SharedPreferences): Saved = saved ?: Saved(
+        runCatching { Gson().fromJson(prefs.getString("pool", "[]"), Array<Track>::class.java).toList() }.getOrDefault(emptyList()),
+        runCatching { Gson().fromJson(prefs.getString(YOUTUBE_KEY, null) ?: "[]", Array<HomeShelf>::class.java).toList() }.getOrDefault(emptyList())
+    ).also { saved = it }
+
+    internal fun warm(context: Context) { if (!started) saved(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) }
+
     fun start(context: Context) {
         if (started) return
         started = true
-        val prefs = context.getSharedPreferences("home-feed-v1", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         this.prefs = prefs
         val gson = Gson()
         val previous = prefs.getStringSet("previous", emptySet()).orEmpty().toSet()
@@ -128,7 +140,8 @@ object HomeFeed {
             if (!personal) _shelves.value = localShelves
             localShelves
         }
-        val cached = runCatching { gson.fromJson(prefs.getString("pool", "[]"), Array<Track>::class.java).toList() }.getOrDefault(emptyList())
+        val stored = saved(prefs)
+        val cached = stored.pool
         if (cached.isNotEmpty()) {
             updateLocal(cached, cached, ListeningHistory.tracks.value)
             _albums.value = cached.filter { !it.albumId.isNullOrBlank() && it.albumId!!.all(Char::isDigit) }
@@ -136,7 +149,7 @@ object HomeFeed {
                     Album(it.albumId!!, it.album, it.artist, "Sortie du catalogue", it.coverUrl)
                 }
         }
-        showSavedYouTube(prefs, gson)
+        showSavedYouTube(stored.youtube)
         // 8.1: the personal YouTube home is asked beside the catalogue, no longer after it.
         refreshYouTube()
         scope.launch {

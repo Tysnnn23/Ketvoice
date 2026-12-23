@@ -380,13 +380,23 @@ object MusicApi {
         return bestMatch(fast, want) ?: bestMatch(withId, want)
     }
 
-    private fun normTitle(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}"), "")
-        .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
-        .replace(Regex("(feat\\.|ft\\.|featuring).*"), " ")
-        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private val titleMarks = Regex("\\p{M}")
+    private val titleBrackets = Regex("\\([^)]*\\)|\\[[^]]*]")
+    private val titleGuests = Regex("(feat\\.|ft\\.|featuring).*")
+    private val titleSigns = Regex("[^\\p{L}\\p{N} ]")
+    private val titleSpaces = Regex("\\s+")
+    // 9.3: a tap in a long queue compares every one of its titles, on the main thread.
+    private val normTitles = Memo(2_048)
+
+    private fun normTitle(s: String): String = normTitles.get(s) {
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(titleMarks, "")
+            .replace(titleBrackets, " ")
+            .replace(titleGuests, " ")
+            .replace(titleSigns, " ")
+            .replace(titleSpaces, " ")
+            .trim()
+    }
 
     private class LyricCacheEntry(val at: Long, val result: Pair<String, List<LyricLine>>?)
     private const val LYRIC_TTL = 10 * 60_000L

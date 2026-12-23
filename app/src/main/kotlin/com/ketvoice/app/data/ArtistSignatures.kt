@@ -44,7 +44,7 @@ internal object ArtistSignatures {
     }
     private var disk: File? = null
 
-    fun init(context: Context) {
+    @Synchronized fun init(context: Context) {
         if (disk != null) return
         val target = File(context.applicationContext.filesDir, "artist-artwork-v1.json")
         disk = target

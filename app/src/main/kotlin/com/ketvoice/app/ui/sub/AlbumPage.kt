@@ -65,7 +65,7 @@ internal fun AlbumPage(request: CatalogRequest, page: CatalogPage?, tracks: List
                        onRetry: () -> Unit) {
     val baseTheme = LocalTheme.current
     val list = rememberLazyListState()
-    val current by Player.state.collectAsState()
+    val playingId by remember { Player.state.pick { it.current?.id } }.collectPick()
     val saved by Downloader.items.collectAsState()
     val art by ArtworkRepo.covers.collectAsState()
     val savedIds = remember(saved) { saved.mapTo(hashSetOf()) { it.track.id } }
@@ -198,7 +198,7 @@ internal fun AlbumPage(request: CatalogRequest, page: CatalogPage?, tracks: List
                         StaggeredReveal(order = index.coerceAtMost(5),
                             modifier = if (Motion.reduced) Modifier else Modifier.animateItem()) {
                             SwipeTrackActions(track) {
-                                AlbumTrackRow(track, index, current.current?.id == track.id, track.id in savedIds, mainArtist) {
+                                AlbumTrackRow(track, index, playingId == track.id, track.id in savedIds, mainArtist) {
                                     Player.setShuffle(false)
                                     Player.playQueue(tracks, index)
                                 }
@@ -242,13 +242,7 @@ internal fun AlbumPage(request: CatalogRequest, page: CatalogPage?, tracks: List
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 GlassBackButton { AppUi.closeOverlay() }
                 Spacer(Modifier.weight(1f))
-                if (canPlay) Box(Modifier.graphicsLayer { alpha = collapse.value }
-                    .then(if (collapse.value < .98f) Modifier.clearAndSetSemantics {} else Modifier)) {
-                    LiquidGlassButton({ Player.setShuffle(false); Player.playQueue(tracks) }, Modifier.size(44.dp),
-                        enabled = collapse.value >= .98f) {
-                        Icon(KetIcons.Play, "Lecture", tint = theme.accent, modifier = Modifier.size(20.dp))
-                    }
-                }
+                if (canPlay) CollapsedPlayButton({ collapse.value }, { Player.setShuffle(false); Player.playQueue(tracks) }, theme.accent, 44.dp, 20.dp)
                 // Visuals and framing (verified owner) sit with Share in one capsule of glass.
                 com.ketvoice.app.ui.common.GlassButtonPad(height = 44.dp, actions = listOfNotNull(
                     com.ketvoice.app.ui.common.PadAction(KetIcons.Appearance, "Modifier les visuels", "album-visuals") {

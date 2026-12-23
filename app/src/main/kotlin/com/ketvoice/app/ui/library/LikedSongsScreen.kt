@@ -51,7 +51,7 @@ internal fun LikedSongsScreen(tracks: List<Track>) {
     val liked = AppSettings.favoriteIds.value
     val shown = remember(tracks, liked, query, order) { LikedOrder.arrange(tracks, liked, query, order) }
     val list = rememberLazyListState()
-    val collapse by remember { derivedStateOf {
+    val collapse = remember { derivedStateOf {
         val hero = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "liked-hero" }
         if (hero == null) if (list.firstVisibleItemIndex > 0) 1f else 0f
         else ((-hero.offset).toFloat() / (hero.size * .75f).coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -95,6 +95,6 @@ internal fun LikedSongsScreen(tracks: List<Track>) {
                 }
             }
         }
-        CollectionTopBar(title, collapse, { AppUi.closeOverlay() }, onPlay = ::play, titleTag = "liked-bar-title")
+        CollectionTopBar(title, { collapse.value }, { AppUi.closeOverlay() }, onPlay = ::play, titleTag = "liked-bar-title")
     }
 }

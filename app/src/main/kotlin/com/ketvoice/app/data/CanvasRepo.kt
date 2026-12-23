@@ -71,7 +71,7 @@ object CanvasRepo {
         failed.clear()
     }
 
-    fun init(context: Context) {
+    @Synchronized fun init(context: Context) {
         if (appContext != null) return
         appContext = context.applicationContext
         runCatching {
