@@ -49,7 +49,9 @@ import java.util.concurrent.ConcurrentHashMap
  */
 @OptIn(InternalComposeTracingApi::class)
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w400dp-h900dp-mdpi")
+// Classes of its own: an app launched by an earlier test leaves listeners whose screen thread has
+// stopped, and they would hold every change these pages make.
+@Config(sdk = [35], qualifiers = "w400dp-h900dp-mdpi", instrumentedPackages = ["com.ketvoice.app.pagescroll"])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PageScrollHostTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
@@ -130,9 +132,13 @@ class PageScrollHostTest {
         return c
     }
 
+    /** The most composable runs any single frame of the last [drag] asked for: what a dropped frame is made of. */
+    private var heaviest = 0
+
     /** [frames] frames, the finger moving [step] pixels at each. */
     private fun drag(frames: Int = 90, step: Float = -22f): Int {
         var composed = 0
+        heaviest = 0
         var y = 0f
         for (i in 0 until frames) {
             val before = Runs.all.get()
@@ -142,39 +148,45 @@ class PageScrollHostTest {
                 if (y < height * .25f) { up(); y = 0f }
             }
             compose.mainClock.advanceTimeByFrame()
-            if (Runs.all.get() != before) composed++
+            val runs = Runs.all.get() - before
+            if (runs != 0) composed++
+            heaviest = maxOf(heaviest, runs)
         }
         if (y != 0f) compose.onRoot().performTouchInput { up() }
         compose.mainClock.advanceTimeBy(600)
         return composed
     }
 
-    /** [most]: the composable runs of the drag, never more than this (a count: the same on every machine). */
-    private fun page(name: String, most: Int, open: () -> Unit): Cost {
+    /** [most]: the composable runs of the drag, never more than this; [inOneFrame]: nor this in any one of its frames (counts, not seconds). */
+    private fun page(name: String, most: Int, inOneFrame: Int, open: () -> Unit): Cost {
         compose.mainClock.autoAdvance = false
         compose.setContent { com.ketvoice.app.ui.AppRoot() }
         compose.mainClock.advanceTimeBy(3_000); compose.waitForIdle()
         cost("$name, opening") { compose.runOnUiThread(open); compose.mainClock.advanceTimeBy(1_500); 0 }
         drag(20); drag(20, 22f) // the code and its caches warm
-        return cost("$name, 90 frames of drag") { drag() }.also { assertTrue("$name: ${it.runs} composable runs for 90 frames of drag", it.runs <= most) }
+        return cost("$name, 90 frames of drag") { drag() }.also {
+            println("perf93 $name, heaviest frame: $heaviest composable runs")
+            assertTrue("$name: $heaviest composable runs in one frame", heaviest <= inOneFrame)
+            assertTrue("$name: ${it.runs} composable runs for 90 frames of drag", it.runs <= most)
+        }
     }
 
-    @Test fun home() { page("home", 1_150) { AppUi.selectTab(AppUi.HOME) } }
-    @Test fun library() { page("library", 1_100) { AppUi.selectTab(AppUi.LIBRARY) } }
-    @Test fun libraryTitles() { page("library titles", 3_800) { com.ketvoice.app.ui.adaptive.LargeScreenNav.librarySection.value = 3; AppUi.selectTab(AppUi.LIBRARY) } }
-    @Test fun playlist() { page("playlist of 300", 3_600) { AppUi.openPlaylist("big") } }
-    @Test fun downloads() { page("downloads", 3_200) { AppUi.openDownloads() } }
+    @Test fun home() { page("home", 1_150, 300) { AppUi.selectTab(AppUi.HOME) } }
+    @Test fun library() { page("library", 1_100, 200) { AppUi.selectTab(AppUi.LIBRARY) } }
+    @Test fun libraryTitles() { page("library titles", 3_800, 220) { com.ketvoice.app.ui.adaptive.LargeScreenNav.librarySection.value = 3; AppUi.selectTab(AppUi.LIBRARY) } }
+    @Test fun playlist() { page("playlist of 300", 3_600, 190) { AppUi.openPlaylist("big") } }
+    @Test fun downloads() { page("downloads", 3_200, 140) { AppUi.openDownloads() } }
     @Test fun favourites() {
         AppSettings.favoriteIds.value = tracks.take(200).map { it.id }.toSet()
-        page("favourites of 200", 3_700) { AppUi.openCatalog(CatalogRequest("favorites", "favorites", "Favoris")) }
+        page("favourites of 200", 3_700, 120) { AppUi.openCatalog(CatalogRequest("favorites", "favorites", "Favoris")) }
         AppSettings.favoriteIds.value = emptySet()
     }
     @Test fun album() {
         val request = CatalogRequest("album", "93", "Album")
         CatalogPageCache.put(request, CatalogPage("Album", "Artiste 1", "https://covers.invalid/1.jpg", tracks.take(40)))
-        page("album of 40", 4_600) { AppUi.openCatalog(request) }
+        page("album of 40", 4_600, 150) { AppUi.openCatalog(request) }
     }
-    @Test fun history() { page("history", 3_200) { AppUi.openCatalog(CatalogRequest("history", "history", "Historique")) } }
+    @Test fun history() { page("history", 3_200, 130) { AppUi.openCatalog(CatalogRequest("history", "history", "Historique")) } }
 
     /** Twelve pages opened and left: what they held is let go (their bitmaps, lists and glass layers). */
     @Test fun memoryComesBackAfterPagesAreLeft() {
