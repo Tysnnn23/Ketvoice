@@ -29,28 +29,6 @@ import java.time.Duration
 @Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartupWorkHostTest {
-    /** Samples [thread] every half millisecond: time by the app's own method nearest to the top, and by the step of the start. */
-    private class Sampler(private val thread: Thread, private val steps: Set<String>) {
-        @Volatile private var on = true
-        val top = HashMap<String, Int>(); val step = LinkedHashMap<String, Int>(); var samples = 0
-        private val runner = Thread {
-            while (on) {
-                val stack = thread.stackTrace
-                samples++
-                stack.firstOrNull { it.className.startsWith("com.ketvoice.app") }
-                    ?.let { top.merge("${it.className.substringAfterLast('.')}.${it.methodName}", 1, Int::plus) }
-                val i = stack.indexOfFirst { "${it.className.substringAfterLast('.')}.${it.methodName}" in steps }
-                if (i >= 0) {
-                    val inner = stack.take(i).lastOrNull { it.className.startsWith("com.ketvoice.app") && it.className != stack[i].className }
-                    val outer = "${stack[i].className.substringAfterLast('.')}.${stack[i].methodName}"
-                    step.merge(outer + " > " + (inner?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" } ?: "(itself)"), 1, Int::plus)
-                }
-                java.util.concurrent.locks.LockSupport.parkNanos(500_000)
-            }
-        }.apply { isDaemon = true; start() }
-        fun stop() { on = false; runner.join() }
-    }
-
     private val tracks = (1..400).map { Track("start:$it", "Titre $it", "Artiste ${it % 40}", "Album ${it % 60}", durationMs = 200_000,
         coverUrl = "https://covers.invalid/${it % 60}.jpg", addon = "um", addonId = "$it", albumId = "${it % 60}", isrc = "FR$it", artistId = "${it % 40}") }
 

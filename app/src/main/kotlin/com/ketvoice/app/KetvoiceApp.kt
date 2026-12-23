@@ -7,7 +7,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import java.io.File
 
-class KetvoiceApp : Application(), ImageLoaderFactory {
+class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configuration.Provider {
+
+    override fun getWorkManagerConfiguration(): androidx.work.Configuration = androidx.work.Configuration.Builder().build()
 
     companion object {
         @JvmStatic

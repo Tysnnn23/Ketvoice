@@ -109,7 +109,9 @@ fun DownloadsScreen() {
     val summary = remember(saved) { downloadSummary(saved) }
     val mosaic = remember(saved, artwork) { com.ketvoice.app.ui.library.downloadMosaic(saved) }
     val freeBytes = remember(saved) { runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L) }
-    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+    // 9.3: Android builds a number format of the language for each size; a page of titles asked dozens, again at each composition.
+    val sizes = remember(context, AppSettings.language.value) { HashMap<Long, String>() }
+    fun size(bytes: Long) = sizes.getOrPut(bytes) { android.text.format.Formatter.formatShortFileSize(context, bytes) }
     val showTitles = view == 0 || chosen != null || chosenArtist != null
     // 7.0: the playlists that hold downloaded titles, with how much of each is on the device.
     val lists by PlaylistStore.lists.collectAsState()

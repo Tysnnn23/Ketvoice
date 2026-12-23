@@ -105,23 +105,27 @@ class PageScrollHostTest {
         coil.Coil.reset()
     }
 
-    /** Bytes the main thread allocated so far (the JVM's own counter, by reflection: tests compile against Android). */
-    private fun allocated(): Long {
+    /** Bytes the main thread allocated, or its processor time in nanoseconds (the JVM's own counters, by reflection: tests compile against Android). */
+    private fun counter(name: String): Long {
         val bean = Class.forName("java.lang.management.ManagementFactory").getMethod("getThreadMXBean").invoke(null)
-        val method = Class.forName("com.sun.management.ThreadMXBean").getMethod("getThreadAllocatedBytes", Long::class.javaPrimitiveType)
-        @Suppress("DEPRECATION") return method.invoke(bean, compose.runOnUiThread { Thread.currentThread().id }) as Long
+        val method = Class.forName("com.sun.management.ThreadMXBean").getMethod(name, Long::class.javaPrimitiveType)
+        @Suppress("DEPRECATION") return method.invoke(bean, main.id) as Long
     }
+    private fun allocated() = counter("getThreadAllocatedBytes")
+    private val main by lazy { compose.runOnUiThread { Thread.currentThread() } }
 
     private class Cost(val runs: Int, val frames: Int, val ms: Double, val kb: Long)
 
     private fun cost(name: String, block: () -> Int): Cost {
         Runs.clear()
-        val bytes = allocated(); val started = System.nanoTime()
+        val bytes = allocated(); val started = counter("getThreadCpuTime")
+        val sampler = Sampler(main)
         val composed = block()
-        val c = Cost(Runs.all.get(), composed, (System.nanoTime() - started) / 1e6, (allocated() - bytes) / 1024)
-        val line = "%-28s %6d composable runs, %3d frames composed, %7.1f ms, %7d KB allocated".format(java.util.Locale.ROOT, name, c.runs, c.frames, c.ms, c.kb)
+        sampler.stop()
+        val c = Cost(Runs.all.get(), composed, (counter("getThreadCpuTime") - started) / 1e6, (allocated() - bytes) / 1024)
+        val line = "%-28s %6d composable runs, %3d frames composed, %7.1f ms of processor, %7d KB allocated".format(java.util.Locale.ROOT, name, c.runs, c.frames, c.ms, c.kb)
         File("build/perf93").apply { mkdirs() }.resolve("pages.txt").appendText(line + "\n   " +
-            Runs.ours.entries.sortedByDescending { it.value }.take(12).joinToString { "${it.key} ${it.value}" } + "\n")
+            Runs.ours.entries.sortedByDescending { it.value }.take(12).joinToString { "${it.key} ${it.value}" } + "\n" + sampler.report() + "\n")
         println("perf93 $line")
         return c
     }
