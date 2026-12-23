@@ -20,6 +20,8 @@ internal class SoundProfile(val startMs: Long, private val level: ByteArray, pri
     private fun step(ms: Double): Int = Math.floor((ms - startMs) / STEP_MS).toInt()
     /** Level around [ms], dBFS; [SILENCE] outside the stretch. */
     fun levelAt(ms: Double): Float = level.getOrNull(step(ms))?.toFloat() ?: SILENCE
+    /** The same as a power, 1 at full scale. */
+    fun powerAt(ms: Double): Float = level.getOrNull(step(ms))?.let { POWERS[it + 96] } ?: 0f
     /** How likely a voice sings around [ms], 0..1; 0 outside the stretch. */
     fun voiceAt(ms: Double): Float = (voice.getOrNull(step(ms))?.toFloat() ?: 0f) / 100f
 
@@ -36,6 +38,7 @@ internal class SoundProfile(val startMs: Long, private val level: ByteArray, pri
     companion object {
         const val STEP_MS = 500L
         const val SILENCE = -96f
+        private val POWERS = FloatArray(103) { Math.pow(10.0, (it - 96) / 10.0).toFloat() }
 
         fun decode(text: String?, startMs: Long): SoundProfile? {
             val bytes = text?.takeIf { it.isNotEmpty() && it.length < 4_000 }?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() } ?: return null

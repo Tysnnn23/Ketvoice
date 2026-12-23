@@ -15,7 +15,7 @@ import kotlin.math.roundToLong
  * under both titles, because an ending dies away long before it is silent and an intro is often quiet for seconds.
  *
  * With both stretches' [SoundProfile] the sum of the two decks can be foreseen through the very curves they will follow
- * ([DeckAutomation]). A few hundred neighbours of the plan (start on the bars or half seconds of the ending, lengths the
+ * ([DeckAutomation]). A few hundred neighbours of the plan (start on the bars or seconds of the ending, lengths the
  * pair may have, the swap on another bar, the entry after a silent lead-in, a blend in time where the ending was thought
  * too short for one) are given one [cost] and the cheapest is played: holes and dips, two voices at once, words and music
  * never heard, instruments off each other's beat. The plan itself is among them, so nothing is moved without a gain.
@@ -79,7 +79,7 @@ internal object PlanTuner {
      * silence after the last note, an echo or not.
      */
     private fun under(plan: MixPlan, a: SegmentAnalysis, b: SegmentAnalysis, view: View): Sequence<MixPlan> = sequence {
-        if (a.fadeOut || plan.reason.startsWith("far apart") && !a.hardEnding) return@sequence
+        if (a.fadeOut) return@sequence
         val start = max(0L, view.audibleFrom - 40L)
         // How long the start stays well under the outgoing title, and where its band comes in.
         val quiet = view.pa.body - UNDER_DB
@@ -116,22 +116,26 @@ internal object PlanTuner {
     private fun crossings(plan: MixPlan, a: SegmentAnalysis, b: SegmentAnalysis, view: View, limits: Limits): Sequence<MixPlan> = sequence {
         val kind = if (plan.kind == MixKind.Trim) (if (a.hasBeat) MixKind.Filter else MixKind.Wash) else plan.kind
         for (length in LENGTHS) {
-            if (length > limits.crossfadeMs * 3 / 2) continue
             val from = earliest(a, length, limits); val until = limits.end - length
-            for (start in places(a, from, until)) for (entry in entries(b, view))
-                yield(plan.copy(kind = kind, outMs = start, inMs = entry, overlapMs = length, onBeat = false, beatMs = 0f,
+            for (entry in entries(b, view)) {
+                // Longer than a crossing of this setting only while the next title is still soft.
+                if (length > (if (plan.reason.startsWith("far apart")) RADIO_AT_MOST else limits.crossfadeMs) && view.loudest(entry, entry + length * 2 / 3) > view.pa.body - UNDER_DB) continue
+                for (start in places(a, from, until)) yield(plan.copy(kind = kind, outMs = start, inMs = entry, overlapMs = length, onBeat = false, beatMs = 0f,
                     hold = if (kind == MixKind.Crossfade) plan.hold else if (start >= a.fallMs - 400L) .55f else .2f,
                     onPhrase = a.phraseStarts(start - 60.0, start + 60.0).isNotEmpty(),
                     sungUntilMs = limits.sungUntil?.takeIf { it > start } ?: -1L))
+            }
         }
     }
+    /** Two titles far apart change over as on the radio (see [PairFit]). */
+    private const val RADIO_AT_MOST = 4_000L
 
-    /** Where a crossing may start: the bars of the ending when they are known, else every half second. */
+    /** Where a crossing may start: the bars of the ending when they are known, else every second. */
     private fun places(a: SegmentAnalysis, from: Long, until: Long): List<Long> {
         if (until < from) return emptyList()
         val out = ArrayList<Long>()
         if (a.hasBeat) { var at = a.barAtOrAfter(from.toDouble()); while (at <= until && out.size < 80) { out += at.roundToLong(); at += a.beatMs * if (a.barOffset >= 0) 4.0 else 2.0 } }
-        else { var at = from; while (at <= until && out.size < 80) { out += at; at += STEP } }
+        else { var at = from; while (at <= until && out.size < 80) { out += at; at += 2 * STEP } }
         out += until
         return out
     }
@@ -175,6 +179,7 @@ internal object PlanTuner {
     /** Both titles as the cost reads them. */
     class View(val a: SegmentAnalysis, val b: SegmentAnalysis, val pa: SoundProfile, val pb: SoundProfile, val out: MixFacts, val incoming: MixFacts) {
         val musicEnd = CutBudget.musicEnd(a)
+        val clash = MusicalKey.relation(a.key, b.key) == MusicalKey.Relation.Clash
         /** The first moment of the incoming title that is not next to silence. */
         val audibleFrom: Long = run {
             var at = b.soundStartMs
@@ -182,6 +187,9 @@ internal object PlanTuner {
             at
         }
         fun loudest(from: Long, until: Long): Float { var top = SoundProfile.SILENCE; var at = from; while (at < until) { top = max(top, pb.levelAt(at.toDouble())); at += STEP }; return top }
+        /** The decks' curves follow the transition, not the titles: the same for every place a transition of one shape may take. */
+        private val shapes = HashMap<List<Any>, Levels>()
+        fun levels(plan: MixPlan): Levels = shapes.getOrPut(listOf(plan.kind, plan.overlapMs, plan.hold, (plan.swapMs - plan.outMs + 5) / 10, plan.cut, plan.buildMs, plan.cutMs - plan.outMs)) { levelsOf(plan) }
         private val outKnown = out.sungLines.isNotEmpty(); private val inKnown = incoming.sungLines.isNotEmpty() || incoming.vocalStartMs != null
         /** 0..1: sung at [ms] by the lyrics when there are some, else as far as the mix lets one guess. */
         fun outVoice(ms: Double): Float = if (outKnown) sung(out.sungLines, ms) else guess(pa.voiceAt(ms))
@@ -205,22 +213,17 @@ internal object PlanTuner {
 
     /** The terms of [cost]: hole, dip, two voices, outgoing title left out, incoming title left out, form. */
     fun parts(plan: MixPlan, v: View): FloatArray {
-        val outgoing = DeckAutomation.outgoing(plan.copy(stems = false)); val incoming = DeckAutomation.incoming(plan.copy(stems = false))
-        val before = 8_000L; val after = 8_000L
-        val steps = ((before + plan.overlapMs + after) / STEP).toInt() + 1
+        val levels = v.levels(plan); val gainA = levels.outgoing; val gainB = levels.incoming
+        val steps = gainA.size
         val sum = FloatArray(steps); var voices = 0f; var both = 0f
         var goneAt = plan.outMs.toDouble(); var hereAt = -1.0
         for (i in 0 until steps) {
-            val at = plan.outMs - before + i * STEP + STEP / 2.0
+            val at = plan.outMs - AROUND_MS + i * STEP + STEP / 2.0
             val inAt = plan.inMs + (at - plan.outMs) * plan.rate.toDouble()
-            val la = v.pa.levelAt(at); val lb = if (inAt >= 0) v.pb.levelAt(inAt) else SoundProfile.SILENCE
-            val us = (at * 1000).toLong(); val inUs = (inAt * 1000).toLong()
-            val gainA = if (at >= plan.outMs + plan.overlapMs) -90f else gainDb(outgoing, us)
-            val gainB = if (at < plan.outMs) -90f else gainDb(incoming, inUs)
-            val heardA = la + gainA; val heardB = lb + gainB
-            if (gainA > THERE_DB) goneAt = at + STEP / 2.0
-            if (gainB > THERE_DB && hereAt < 0) hereAt = inAt - STEP / 2.0
-            sum[i] = power(heardA) + power(heardB)
+            val heardA = v.pa.levelAt(at) + gainA[i]; val heardB = v.pb.levelAt(inAt) + gainB[i]
+            if (gainA[i] > THERE_DB) goneAt = at + STEP / 2.0
+            if (gainB[i] > THERE_DB && hereAt < 0) hereAt = inAt - STEP / 2.0
+            sum[i] = v.pa.powerAt(at) * levels.outgoingPower[i] + v.pb.powerAt(inAt) * levels.incomingPower[i]
             if (abs(heardA - heardB) < 18f && max(heardA, heardB) > -50f) {
                 both += STEP / 1000f
                 voices += v.outVoice(at) * v.inVoice(inAt) * STEP / 1000f
@@ -228,26 +231,47 @@ internal object PlanTuner {
         }
         // Against the quieter of the two titles where they play in full, not against a quiet start or a dying end: those are the holes.
         val floor = min(v.pa.body, v.pb.body) - 1f
-        var hole = 0f; var dip = 0f
-        for (i in (before / STEP).toInt() - 4 until steps - 2) {
-            if (10f * log10((sum[i] + sum[i + 1]) / 2 + 1e-10f) < floor - 10f) hole += STEP / 1000f
+        val empty = power(floor - 10f); var hole = 0f; var least = Float.MAX_VALUE
+        for (i in (AROUND_MS / STEP).toInt() - 4 until steps - 2) {
+            if ((sum[i] + sum[i + 1]) / 2 < empty) hole += STEP / 1000f
             var wide = 0f; var n = 0
             for (j in max(0, i - 2)..min(steps - 1, i + 3)) { wide += sum[j]; n++ }
-            dip = max(dip, floor - 10f * log10(wide / n + 1e-10f))
+            least = min(least, wide / n)
         }
+        val dip = floor - 10f * log10(least + 1e-10f)
         return floatArrayOf(.7f * hole, .4f * max(0f, min(dip, 20f) - 2f), VOICES * min(8f, voices), left(goneAt.toLong(), v), entered(plan.inMs, hereAt, v), shape(plan, v, both))
+    }
+
+    /** What each deck does to its title's level (dB), half second by half second from [AROUND_MS] before the transition to as long after it. */
+    class Levels(val outgoing: FloatArray, val incoming: FloatArray) {
+        val outgoingPower = FloatArray(outgoing.size) { power(outgoing[it]) }
+        val incomingPower = FloatArray(incoming.size) { power(incoming[it]) }
+    }
+
+    private fun levelsOf(plan: MixPlan): Levels {
+        val bare = plan.copy(stems = false, sungUntilMs = -1L, voiceDownMs = -1L)
+        val outgoing = DeckAutomation.outgoing(bare); val incoming = DeckAutomation.incoming(bare)
+        val steps = ((2 * AROUND_MS + plan.overlapMs) / STEP).toInt() + 1
+        val a = FloatArray(steps); val b = FloatArray(steps)
+        for (i in 0 until steps) {
+            val at = plan.outMs - AROUND_MS + i * STEP + STEP / 2.0
+            val inAt = plan.inMs + (at - plan.outMs) * plan.rate.toDouble()
+            a[i] = if (at >= plan.outMs + plan.overlapMs) GONE_DB else gainDb(outgoing, (at * 1000).toLong())
+            b[i] = if (at < plan.outMs) GONE_DB else gainDb(incoming, (inAt * 1000).toLong())
+        }
+        return Levels(a, b)
     }
 
     private fun gainDb(deck: DeckAutomation, us: Long): Float {
         val gain = deck.gain.at(us) * max(deck.dry.at(us), deck.reverb.at(us) * .5f)
-        if (gain < 1e-4f) return -90f
+        if (gain < 1e-4f) return GONE_DB
         return 20f * log10(gain) - filterLoss(deck.highPassHz.at(us), deck.lowPassHz.at(us))
     }
 
     /** The outgoing title's music and words nobody hears once it is [gone], and a line cut short there. */
     private fun left(gone: Long, v: View): Float {
         val (music, words) = leftOut(gone, v)
-        return .1f * music + .4f * max(0f, music - 7f) + .4f * words + CUT_LINE * min(v.outVoice(gone - 500.0), v.outVoice(gone + 500.0))
+        return .13f * music + .4f * max(0f, music - 7f) + .4f * words + CUT_LINE * min(v.outVoice(gone - 500.0), v.outVoice(gone + 500.0))
     }
 
     /** Seconds of the outgoing title's music and of its (likely) singing after [gone]. */
@@ -285,14 +309,17 @@ internal object PlanTuner {
             return IN_TIME + phrase + clash - .08f * min(both, 16f) + if (v.a.barOffset < 0 || v.b.barOffset < 0) .3f else 0f
         }
         // Two pulses that do not meet are heard as such after a couple of seconds.
-        val rub = if (plan.reason.startsWith("far apart")) .5f else if (pulses) .3f else if (v.a.hasBeat || v.b.hasBeat) .12f else .04f
-        return phrase + rub * max(0f, both - 2f) + .4f * max(0f, 1.5f - both)
+        val rub = if (plan.reason.startsWith("far apart")) .5f else if (pulses) .4f else if (v.a.hasBeat || v.b.hasBeat) .2f else .06f
+        return phrase + (rub + if (plan.clash || v.clash) .15f else 0f) * max(0f, both - 2f) + .4f * max(0f, 1.5f - both)
     }
 
     private const val VOICES = .6f
     private const val CUT_LINE = 1.2f
     /** Under this a deck is no longer (or not yet) listened to. */
     private const val THERE_DB = -12f
+    private const val GONE_DB = -90f
+    /** How long before and after a transition its level is looked at. */
+    private const val AROUND_MS = 8_000L
     private const val IN_TIME = -2f
     private const val LONG_GRID = .8f
     private val LENGTHS = longArrayOf(2_500L, 4_000L, 6_000L, 8_000L, 10_000L, 12_000L)
