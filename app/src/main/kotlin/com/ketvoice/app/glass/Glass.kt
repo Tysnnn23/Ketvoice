@@ -155,7 +155,9 @@ data class GlassParams(
      * 0..1: the glass is held as a lens (the selection of the tab bar, the thumb of a switch under a finger):
      * it clears and magnifies what is under it. A pressed button only uses [opticalPressure].
      */
-    val lens: Float = 0f
+    val lens: Float = 0f,
+    /** This lens carries a label (the tab bar's): it keeps enough of the glass's own light for the label to read. */
+    val lensUnderLabel: Boolean = false
 ) {
     companion object {
         /**
@@ -448,6 +450,7 @@ private fun GlassPanelBody(
         Box(
             modifier = modifier.then(touchLight)
                 .then(if (softBlur != null) Modifier.onGloballyPositioned { softBlur.panel = it } else Modifier)
+                .then(if (export != null) Modifier.placedFor { export } else Modifier)
                 .drawBackdrop(
                 backdrop = reduced ?: backdrop,
                 shape = { shape },

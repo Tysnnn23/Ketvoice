@@ -46,8 +46,8 @@ uniform float2 lightDir;
 uniform float rimLight;
 uniform float pixelScale;
 uniform float3 touch;
-// 0..1: the glass is held as a lens (the selection of the tab bar under a finger): clear, and magnifying.
-uniform float lensPress;
+// x 0..1: the glass is held as a lens (a slider's thumb, the selection of the tab bar): it magnifies; y: how clear it gets.
+uniform float2 lensPress;
 // 1 the full material, 0 the performance mode's (no diffusion samples).
 uniform float quality;
 
@@ -116,7 +116,7 @@ float4 main(float2 coord) {
     float2 p = local - box.xy;
     float px = max(pixelScale, 1.0);
     float press = clamp(touch.z, 0.0, 1.0);
-    float held = clamp(lensPress, 0.0, 1.0);
+    float held = clamp(lensPress.x, 0.0, 1.0);
     float2 at = coord - p * (press * 0.012 + held * 0.13);
 
     // The normal matters only near the edge: the flat middle never pays for it.
@@ -163,7 +163,7 @@ float4 main(float2 coord) {
     glass = mix(clamp(glass, 0.0, 1.0), milk.rgb, milk.a);
     // Vivid colours weigh more on the eye than their luma says: squared, a close stand-in for linear light.
     glass *= min(1.0, sqrt(ceiling / max(lumaOf(glass * glass), 0.0001)));
-    color = mix(glass, color, held * 0.86);
+    color = mix(glass, color, held * lensPress.y);
 
     // A soft shade under the top edge gives the body its thickness on a plain page.
     float below = (p.y + box.w) / px;
@@ -219,7 +219,9 @@ internal object Glass27 {
     const val DIFFUSE_DP = 8f
     const val DIFFUSE = .9f
 
-    const val DARK_CEILING = .185f
+    const val DARK_CEILING = .15f
+    /** The same for the held selection's lens, whose label wears the accent. */
+    const val LENS_CEILING = .03f
 
     /** Blur of what lies behind, as a Gaussian sigma in dp, for a control and for a sheet, menu or alert. */
     fun sigmaDp(level: Float, role: GlassRole): Float =
@@ -278,7 +280,8 @@ internal fun applyLiquid27Material(shader: android.graphics.RuntimeShader, w: Fl
     val c = GlassTuning.sanitize(clarity)
     val held = unit(params.lens)
     val formed = unit(params.materialize)
-    val lens = ControlLens.forControl(lensEdgePx, density, Glass27.LENS_BAND_DP, Glass27.LENS_REACH_DP)
+    val lens = if (held > .5f) ControlLens.held(lensEdgePx, density)
+        else ControlLens.forControl(lensEdgePx, density, Glass27.LENS_BAND_DP, Glass27.LENS_REACH_DP)
     // Same capture coordinate contract as the Prismal pass: padding is negative.
     shader.setFloatUniform("offset", -pad, -pad)
     shader.setFloatUniform("contentSize", w + pad * 2f, h + pad * 2f)
@@ -290,7 +293,7 @@ internal fun applyLiquid27Material(shader: android.graphics.RuntimeShader, w: Fl
     shader.setFloatUniform("diffuse", if (params.role == GlassRole.Sheet || held > .5f) 0f else Glass27.DIFFUSE_DP * density * (1f - .6f * c),
         Glass27.DIFFUSE)
     val tone = Glass27.tone(dark, f, c)
-    shader.setFloatUniform("ceiling", if (dark) Glass27.DARK_CEILING else 1f)
+    shader.setFloatUniform("ceiling", if (!dark) 1f else if (params.lensUnderLabel) Glass27.LENS_CEILING else Glass27.DARK_CEILING)
     // While it forms, the glass goes from the content's own light to its tone.
     shader.setFloatUniform("tone", tone.lift * (.35f + .65f * formed), tone.gain, tone.knee, tone.chroma)
     // The cover lends its colour, not its light: labels read the same on every cover.
@@ -302,8 +305,8 @@ internal fun applyLiquid27Material(shader: android.graphics.RuntimeShader, w: Fl
     if (dark) shader.setFloatUniform("edge", .10f, .50f, 0f) else shader.setFloatUniform("edge", .095f, .21f, .026f)
     shader.setFloatUniform("lightDir", light.lightX, light.lightY)
     val glint = light.glint.let { if (it.isFinite()) it.coerceIn(.5f, 1.5f) else 1f }
-    shader.setFloatUniform("rimLight", (if (dark) .24f else .34f) * formed * glint)
+    shader.setFloatUniform("rimLight", (if (dark) .24f else .34f) * (1f + .9f * held) * formed * glint)
     shader.setFloatUniform("pixelScale", density)
     shader.setFloatUniform("touch", light.touchX, light.touchY, unit(light.press))
-    shader.setFloatUniform("lensPress", held)
+    shader.setFloatUniform("lensPress", held, if (params.lensUnderLabel) .3f else .86f)
 }

@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import com.kyant.backdrop.BackdropEffectScope
@@ -175,7 +176,7 @@ fun GlassFusionLayer(fusion: GlassFusion, dark: Boolean, modifier: Modifier = Mo
     // 8.3: the fused body, the largest glass of the app, blurs what is behind at a fraction of its size (GlassResolution).
     val density = androidx.compose.ui.platform.LocalDensity.current.density
     val reduced = rememberReducedBackdrop(backdrop, remember(density) { { fusedBlur(density) } }, PerformanceMode)
-    Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.drawBackdrop(
+    Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.placedFor { fusion.export }.drawBackdrop(
         backdrop = reduced,
         shape = { RectangleShape },
         exportedBackdrop = fusion.export,
@@ -197,6 +198,16 @@ fun GlassFusionLayer(fusion: GlassFusion, dark: Boolean, modifier: Modifier = Mo
         shadow = { null },
         innerShadow = { null }
     ))
+}
+
+/**
+ * Lays the glass out again when what it exports to changes. The backdrop library tells an exported backdrop where it
+ * lies only as the glass is placed: one asked for later (the tab bar's lens, on a touch) would never know, and a lens
+ * over it would draw nothing at all.
+ */
+internal fun Modifier.placedFor(export: () -> com.kyant.backdrop.backdrops.LayerBackdrop?): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) { export(); placeable.place(0, 0) }
 }
 
 /** The blur under the fused body, read while drawing (the transparency slider moves it). */

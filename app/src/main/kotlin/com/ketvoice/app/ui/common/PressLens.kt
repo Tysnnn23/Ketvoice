@@ -1,5 +1,7 @@
 package com.ketvoice.app.ui.common
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -10,12 +12,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -83,6 +89,17 @@ internal fun PressLens(press: SliderPressState, backdrop: Backdrop, width: Dp, h
             .testTag("press-lens"),
             RoundedCornerShape(minOf(width, height) / 2), params, enabled = AppSettings.liquidGlass.value) {}
     }
+}
+
+/**
+ * The resting thumb of a slider or a switch on iOS 27: solid white in light and in dark, lifted by a soft shadow. It is
+ * glass only while a finger holds it ([PressLens], the switch's own lens).
+ */
+@Composable
+internal fun SolidThumb(modifier: Modifier) {
+    androidx.compose.foundation.layout.Box(modifier
+        .dropShadow(CircleShape, Shadow(radius = 7.dp, color = Color.Black.copy(alpha = .20f), offset = DpOffset(0.dp, 2.dp)))
+        .background(Color.White, CircleShape).testTag("solid-thumb"))
 }
 
 /** The usual size of the lens over a thin track (a scrub bar, a volume rail). */

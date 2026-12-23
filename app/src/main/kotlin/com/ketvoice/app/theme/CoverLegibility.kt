@@ -57,6 +57,20 @@ object CoverLegibility {
         return if (lighten) Color.White else Color.Black
     }
 
+    /** [accent] itself where it reads on [ground] at [minimum]; otherwise its hue, darker (or lighter on a dark ground) just enough. */
+    fun inkOn(accent: Color, ground: Color, minimum: Float = TEXT): Color {
+        val opaque = accent.copy(alpha = 1f)
+        if (contrast(opaque, ground) >= minimum) return opaque
+        val hsl = Hsl.of(opaque)
+        val step = if (ground.luminance() < .18f) .01f else -.01f
+        var l = hsl.l
+        repeat(100) {
+            l = (l + step).coerceIn(0f, 1f)
+            hsl.copy(l = l).toColor().let { if (contrast(it, ground) >= minimum) return it }
+        }
+        return if (step > 0f) Color.White else Color.Black
+    }
+
     /**
      * Secondary text as the theme draws it where it reads at [TEXT] on the page and its cards;
      * on a tinted page where it would not, it moves towards the primary ink just enough.
