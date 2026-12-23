@@ -930,6 +930,7 @@ object Player {
             awaitSound(gen, StartupOrder.WAIT_FOR_SOUND_MS)
             if (gen != generation) return@launch
             whole?.let { AudioCache.cacheWhole(track.id, it) }
+            ArtworkRepo.coverForTrack(track)?.let { com.ketvoice.app.data.PermanentImageInterceptor.shared?.keepWhole(it) }
             prefetchNext(gen, track)
         }
     }

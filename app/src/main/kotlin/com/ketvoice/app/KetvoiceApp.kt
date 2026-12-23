@@ -114,7 +114,7 @@ class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configurati
         val dir = File(filesDir, "images").apply { if (!exists()) mkdirs() }
         return ImageLoader.Builder(this)
             .components {
-                add(com.ketvoice.app.data.PermanentImageInterceptor(this@KetvoiceApp))
+                add(com.ketvoice.app.data.PermanentImageInterceptor(this@KetvoiceApp).also { com.ketvoice.app.data.PermanentImageInterceptor.shared = it })
                 // No picture is decoded larger than the screen (LiteTuning.decodeBoundPx; every edition since 6.6).
                 val metrics = resources.displayMetrics
                 LiteTuning.decodeBoundPx(maxOf(metrics.widthPixels, metrics.heightPixels))?.let { add(DecodeBound(it)) }

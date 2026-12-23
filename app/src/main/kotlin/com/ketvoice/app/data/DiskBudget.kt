@@ -71,7 +71,7 @@ object DiskBudget {
         downloads.listFiles { f -> f.isFile && f.name.endsWith(".json") && !f.name.endsWith(".lyrics.json") }?.forEach { f ->
             runCatching {
                 val o = JSONObject(f.readText())
-                o.optString("coverUrl").takeIf { it.startsWith("https://") }?.let { artwork += sha256(it) }
+                o.optString("coverUrl").takeIf { it.startsWith("https://") }?.let { artwork += sha256(it); CoverSizes.small(it)?.let { small -> artwork += sha256(small) } }
                 o.optString("canvasFile").takeIf { it.isNotBlank() }?.let { canvas += File(it).absolutePath }
                 o.optString("canvasSpotifyId").takeIf { it.isNotBlank() }?.let { canvas += "spotify:$it" }
                 // A title downloaded without a Canvas of its own shows its album's (6.2.2): that file is needed too.

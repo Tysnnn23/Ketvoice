@@ -41,7 +41,7 @@ internal object Net {
 
 /**
  * The first request to a server opens its connection; those that come meanwhile wait for it and share it, instead of each
- * securing one that is thrown away a moment later (a page's twenty covers, cold: 1.3 s, then 0.4 s). A server that
+ * securing one that is thrown away a moment later (twenty covers, from a fast line: 360 ms, then 234 ms). A server that
  * is slow to answer holds nobody longer than [WAIT_MS].
  */
 internal object FirstConnection : EventListener() {
