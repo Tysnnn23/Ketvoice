@@ -7,20 +7,20 @@ import com.kyant.backdrop.effects.effect
 import com.ketvoice.app.theme.DesignTokens
 
 /**
- * « Liquid 27 » material (glassStyle 3), modelled on the publicly described
- * 2026 Liquid Glass refinements: a continuous Clear ↔ Tinted control, more
- * uniform refraction, defined borders instead of drop shadows, a lighter dark
- * material and luminance-adaptive legibility. It is a separate shader so the
- * Clair / Dépoli / Opaque materials stay unchanged.
+ * « Liquid 27 » material, matched to published pictures of iOS 27's Liquid Glass (measured on them, 2026-12):
  *
- *  - continuous (superellipse) corners for cards and sheets; true capsules stay capsules;
- *  - a convex lens of constant strength all around the edge (numerical SDF normal,
- *    so corners do not refract harder than straight edges), slight centre magnification;
- *  - `frost` (0 = clear, 1 = tinted) drives milk and legibility veil; the blur
- *    itself is chosen on the Kotlin side before this pass;
- *  - backdrop luminance measured from five taps adapts the material to the content;
- *  - crisp two-sided rim (lit edge + bounce on the opposite edge), no thickness shadow;
- *  - light direction follows device tilt (uniform), touch adds a local glow and lens pressure.
+ *  - lens: a band of [Glass27.LENS_BAND_DP] along the edge bends the light INWARD, so the content near the edge is
+ *    seen again, mirrored, against the rim; the flat middle shows what lies behind it in place;
+ *  - diffusion follows the content: five samples of the (already blurred) backdrop around each pixel tell how much it
+ *    varies there, and only where it does they are averaged — text and covers melt, a calm page stays clear;
+ *  - tone: the light material lifts what is dark and keeps what is light, the dark one adds a constant light and holds
+ *    bright content down; colours keep their chroma. No pixel under a label leaves the range its ink reads on;
+ *  - edge: a hairline darker than the glass on the contour (strong on the sides, faint at the top and the bottom), and
+ *    just inside it a crisp highlight at the top and the bottom, from a light straight above;
+ *  - a touch adds a little light and pressure; held as a lens the glass clears and magnifies.
+ *
+ * What does not change across a surface (tone, blur, tint, edge) is worked out once on the Kotlin side
+ * ([applyLiquid27Material]); the edge's normal is worked out only inside the lens band.
  */
 /** Uniforms and helpers shared by the single-shape and the fused Liquid 27 passes. */
 internal const val LIQUID27_COMMON = """
@@ -30,21 +30,25 @@ uniform float2 contentSize;
 uniform float lensHeight;
 uniform float lensAmount;
 uniform float dispersion;
-uniform float frost;
-// 0..1: clearer than the default glass (the clear end of the transparency setting): less milk, a lighter veil.
-uniform float clarity;
+// Reach in pixels of the four samples around each pixel, and how much of their mean busy content takes.
+uniform float2 diffuse;
+// Luminance out = x + y * l / (1 + z * l); w scales the chroma that goes through.
+uniform float4 tone;
+// The most light a pixel of the dark material may give (white labels keep 4.5:1 on it); 1 for the light one.
+uniform float ceiling;
+// The colour a cover lends the glass (no luminance of its own).
+uniform float3 hue;
+// The body of sheets and opaque glass: its colour and its share over what lies behind.
 uniform float4 milk;
-// The least milk the surface keeps whatever the backdrop (GlassClarity.body): sheets and opaque glass.
-uniform float milkFloor;
-uniform float saturation;
-uniform float materialDark;
+// Darkening of the contour at the top and bottom, and on the sides; the soft shade under the top edge.
+uniform float3 edge;
 uniform float2 lightDir;
 uniform float rimLight;
 uniform float pixelScale;
 uniform float3 touch;
 // 0..1: the glass is held as a lens (the selection of the tab bar under a finger): clear, and magnifying.
 uniform float lensPress;
-// 8.0: 1 the full material, 0 the performance mode's (one backdrop tap for the luminance).
+// 1 the full material, 0 the performance mode's (no diffusion samples).
 uniform float quality;
 
 // Continuous corner: a superellipse (n = 2.6) whose radius is widened so the curve
@@ -63,8 +67,8 @@ float sdShape(float2 p, float2 halfSize, float radius) {
     return max(q.x, q.y) - r;
 }
 
-float4 sampleClamped(float2 p) {
-    return float4(content.eval(clamp(p, float2(0.5), contentSize - float2(0.5))));
+float3 sampleClamped(float2 p) {
+    return float3(content.eval(clamp(p, float2(0.5), contentSize - float2(0.5))).rgb);
 }
 
 float lumaOf(float3 c) { return dot(c, float3(0.2126, 0.7152, 0.0722)); }
@@ -104,115 +108,89 @@ internal const val LIQUID27_MATERIAL = """
 float4 main(float2 coord) {
     float2 local = coord + offset;
     float sd = sceneSd(local);
-    if (sd > 0.5) return float4(0.0);
-
-    // Numerical normal: identical refraction strength on edges, corners and liquid bridges.
-    float e = 1.0;
-    float2 g = float2(sceneSd(local + float2(e, 0.0)) - sceneSd(local - float2(e, 0.0)),
-                      sceneSd(local + float2(0.0, e)) - sceneSd(local - float2(0.0, e)));
-    float2 n = g / max(length(g), 0.0001);
+    if (sd >= 0.5) return float4(0.0);
+    float cover = clamp(0.5 - sd, 0.0, 1.0);
+    float depth = max(-sd, 0.0);
 
     float4 box = sceneBox(local);
     float2 p = local - box.xy;
-    float2 halfSize = box.zw;
-
     float px = max(pixelScale, 1.0);
     float press = clamp(touch.z, 0.0, 1.0);
-    float depth = -sd;
-
-    // Slight magnification of the whole body (the glass is a thick convex slab).
-    float minSide = max(min(halfSize.x, halfSize.y) * 2.0, 1.0);
     float held = clamp(lensPress, 0.0, 1.0);
-    float magnify = 0.018 + press * 0.012 + held * 0.13;
-    float2 body = coord - p * magnify;
+    float2 at = coord - p * (press * 0.012 + held * 0.13);
 
-    float4 color;
-    if (depth < lensHeight && lensHeight > 0.0) {
-        // Circular height map: bend rises smoothly to the rim, constant all around.
-        float x = 1.0 - depth / lensHeight;
-        // Squircle bezel: the bend leaves the flat centre gently and rises sharply at the rim.
-        float x2 = x * x;
-        float bend = (1.0 - pow(max(1.0 - x2 * x2, 0.0), 0.25)) * lensAmount * (1.0 + press * 0.22);
-        float2 gC = body + n * bend;
-        float4 green = sampleClamped(gC);
-        // Dispersion on the rim only (8.0): the outer part of the lens splits red and blue a little, the
-        // rest of the band and the centre stay colour-true. A faint fringe, never a rainbow.
-        float split = dispersion * smoothstep(0.6, 1.0, x);
-        if (split > 0.00005) {
-            float2 r = body + n * bend * (1.0 - split);
-            float2 b = body + n * bend * (1.0 + split);
-            color = float4(sampleClamped(r).r, green.g, sampleClamped(b).b, green.a);
-        } else {
-            color = green;
+    // The normal matters only near the edge: the flat middle never pays for it.
+    float2 n = float2(0.0);
+    float2 bent = float2(0.0);
+    float rimZone = max(lensHeight, 5.0 * px);
+    float split = 0.0;
+    if (depth < rimZone) {
+        float2 g = float2(sceneSd(local + float2(1.0, 0.0)) - sceneSd(local - float2(1.0, 0.0)),
+                          sceneSd(local + float2(0.0, 1.0)) - sceneSd(local - float2(0.0, 1.0)));
+        n = g / max(length(g), 0.0001);
+        if (depth < lensHeight) {
+            // The slope of the bevel: none where it meets the flat middle, steepest at the rim.
+            float x = 1.0 - depth / lensHeight;
+            bent = n * (x * x * lensAmount * (1.0 + press * 0.22));
+            split = dispersion * smoothstep(0.6, 1.0, x);
         }
-    } else {
-        color = sampleClamped(body);
     }
+    at -= bent;
 
-    // Saturation of the transmitted content.
-    float l = lumaOf(color.rgb);
-    color.rgb = mix(float3(l), color.rgb, saturation);
-
-    // Backdrop luminance under the whole control (five taps, not per-pixel).
-    float2 c0 = coord - p;
-    float2 q = halfSize * 0.5;
-    float bg = lumaOf(sampleClamped(c0).rgb);
+    float3 color = sampleClamped(at);
+    // A faint fringe on the outer part of the lens: red bends a little less, blue a little more. Never a rainbow.
+    if (split > 0.0005) {
+        color.r = sampleClamped(at + bent * split).r;
+        color.b = sampleClamped(at - bent * split).b;
+    }
+    // Diffusion: how much the content varies around this pixel decides how far it is spread.
     if (quality > 0.5) {
-        bg = (bg + lumaOf(sampleClamped(c0 + q).rgb) +
-              lumaOf(sampleClamped(c0 - q).rgb) + lumaOf(sampleClamped(c0 + float2(q.x, -q.y)).rgb) +
-              lumaOf(sampleClamped(c0 + float2(-q.x, q.y)).rgb)) * 0.2;
+        float d = diffuse.x;
+        if (d > 0.0) {
+            float3 a = sampleClamped(at + float2(d, d * 0.4));
+            float3 b = sampleClamped(at + float2(-d * 0.4, d));
+            float3 c = sampleClamped(at + float2(-d, -d * 0.4));
+            float3 e = sampleClamped(at + float2(d * 0.4, -d));
+            float3 mean = (color + a + b + c + e) * 0.2;
+            float4 off = abs(float4(lumaOf(a), lumaOf(b), lumaOf(c), lumaOf(e)) - float4(lumaOf(mean)));
+            color = mix(color, mean, diffuse.y * smoothstep(0.015, 0.11, dot(off, float4(0.25))));
+        }
     }
 
-    // Clear ↔ Tinted: milk opacity grows with frost; a bright backdrop needs less
-    // milk in light mode, a dark backdrop needs less in dark mode.
-    float adapt = materialDark > 0.5 ? (0.75 + bg * 0.5) : (1.25 - bg * 0.5);
-    float clearer = clamp(clarity, 0.0, 1.0);
-    float milkAmount = max(clamp(mix(milk.a, 0.42, frost) * adapt, 0.0, 0.6) * (1.0 - 0.8 * clearer), milkFloor);
-    color.rgb = mix(color.rgb, milk.rgb, milkAmount);
+    // Tone: luminance moved into the range the labels read on, chroma kept.
+    float l = lumaOf(color);
+    float3 glass = float3(tone.x + tone.y * l / (1.0 + tone.z * l)) + (color - float3(l)) * tone.w + hue;
+    glass = mix(clamp(glass, 0.0, 1.0), milk.rgb, milk.a);
+    // Vivid colours weigh more on the eye than their luma says: squared, a close stand-in for linear light.
+    glass *= min(1.0, sqrt(ceiling / max(lumaOf(glass * glass), 0.0001)));
+    color = mix(glass, color, held * 0.86);
 
-    // Legibility veil: only as much light as glyphs need (lighter dark material). Clearer glass
-    // asks for less of it, never none: labels keep a floor of contrast at the clearest level.
-    float lum = lumaOf(color.rgb);
-    float veil = 0.85 * (1.0 - 0.35 * clearer);
-    if (materialDark > 0.5) {
-        float target = mix(0.30, 0.22, frost) + 0.10 * clearer;
-        if (lum > target) color.rgb *= mix(1.0, target / lum, veil);
-    } else {
-        float target = mix(0.46, 0.74, frost) - 0.14 * clearer;
-        if (lum < target) color.rgb = mix(color.rgb, float3(1.0), (target - lum) / max(1.0 - lum, 0.001) * veil);
+    // A soft shade under the top edge gives the body its thickness on a plain page.
+    float below = (p.y + box.w) / px;
+    color -= edge.z * smoothstep(1.0, 7.0, below) * (1.0 - smoothstep(9.0, 27.0, below)) * (1.0 - held);
+
+    if (depth < rimZone) {
+        float d = depth / px;
+        float facing = dot(n, lightDir);
+        float lit = facing * facing * (facing > 0.0 ? 1.0 : 0.92);
+        // Contour: the dark hairline, drawn before the light so the light stays crisp beside it.
+        float contour = 1.0 - smoothstep(0.35, 0.95, d);
+        color *= 1.0 - contour * mix(edge.y, edge.x, smoothstep(0.15, 0.95, lit));
+        // Highlight: a thin line inside the contour and a short glow behind it, top and bottom.
+        float line = smoothstep(0.6, 1.0, d) * (1.0 - smoothstep(1.2, 1.9, d));
+        float glow = smoothstep(0.6, 1.0, d) * (1.0 - smoothstep(1.0, 5.5, d));
+        color += rimLight * lit * (line + 0.26 * glow * glow);
     }
 
-    // Defined border: thin lit rim facing the light, softer bounce on the opposite
-    // edge, plus a faint permanent contour. No inner thickness shadow.
-    float rim = clamp(1.0 + sd / (1.0 * px), 0.0, 1.0);
-    float facing = dot(n, lightDir);
-    float lit = pow(max(facing, 0.0), 1.6);
-    float bounce = pow(max(-facing, 0.0), 2.2);
-    color.rgb += rimLight * rim * (lit + bounce * 0.55);
-    float contour = clamp(1.0 + sd / (0.6 * px), 0.0, 1.0);
-    color.rgb = mix(color.rgb, materialDark > 0.5 ? float3(1.0) : float3(0.0), contour * 0.07);
-    // Specular sheen: a broad, soft highlight across the bevel facing the light, the way
-    // a thick glass edge catches it, fading towards the flat centre.
-    float bevel = lensHeight > 0.0 ? 1.0 - smoothstep(0.0, lensHeight * 1.15, depth) : 0.0;
-    color.rgb += rimLight * 0.30 * bevel * pow(max(facing, 0.0), 3.0);
-    // Fresnel (Schlick, F0 = 0.04): the more edge-on the surface, the more it reflects, whatever the light.
-    float across = lensHeight > 0.0 ? clamp(1.0 - depth / lensHeight, 0.0, 1.0) : 0.0;
-    float across2 = across * across;
-    color.rgb = mix(color.rgb, float3(1.0), 0.96 * across2 * across2 * across * 0.26);
-    // Inner glow just inside the lit rim: the glass edge catching light.
-    float inner = smoothstep(0.0, 3.0 * px, depth) * (1.0 - smoothstep(3.0 * px, 9.0 * px, depth));
-    color.rgb += rimLight * 0.16 * inner * max(facing, 0.0);
-
-    // Touch: light spreads from the finger through the material.
+    // Touch: a little light spreads from the finger through the material.
     if (press > 0.001) {
-        float2 d = local - touch.xy;
-        float sigma = minSide * 0.55;
-        float glow = exp(-dot(d, d) / (2.0 * sigma * sigma)) * press;
-        color.rgb += (materialDark > 0.5 ? 0.12 : 0.16) * glow;
+        float2 t = local - touch.xy;
+        float sigma = max(min(box.z, box.w), 1.0) * 1.1;
+        color += 0.10 * press * exp(-dot(t, t) / (2.0 * sigma * sigma));
     }
 
-    color.rgb += dither(coord) / 255.0;
-    return half4(clamp(color, 0.0, 1.0));
+    color += dither(coord) / 255.0;
+    return float4(clamp(color, 0.0, 1.0) * cover, cover);
 }
 """
 
@@ -222,16 +200,50 @@ internal const val LIQUID27_FUSED_KEY = "kv-liquid-27-fused"
 
 /** Uniform values for one Liquid 27 pass. */
 internal data class Liquid27Light(val lightX: Float, val lightY: Float, val touchX: Float, val touchY: Float, val press: Float,
-                                  /** Brightness of the rim and sheen as the phone tips towards the light (see [GlassLight.glint]). */
+                                  /** Brightness of the highlights as the phone tips towards the light (see [GlassLight.glint]). */
                                   val glint: Float = 1f)
 
-/** Blur applied before the Liquid 27 pass: almost none when clear, frosted when tinted. */
-internal fun liquid27BlurPx(frost: Float, role: GlassRole): Float {
-    val f = GlassTuning.sanitize(frost)
-    val base = if (role == GlassRole.Sheet) 10f else 1.5f
-    val tinted = if (role == GlassRole.Sheet) 34f else 16f
-    return base + (tinted - base) * f
+/**
+ * What the material is made of, read off published iOS 27 screens. On white, the contour is 9 % darker than the page at
+ * the top and bottom and 21 % on the sides, over a body 2.5 % darker near its top. On the light bar black comes out at
+ * about .57, white stays white; on the dark one near-black comes out .11 lighter (#1B1D22 → #373B3F). A bright page
+ * under dark glass is held a little darker than on iOS, so that white labels keep 4.5:1 on it.
+ */
+internal object Glass27 {
+    /** The band of the lens and how far its rim looks inward, in dp. */
+    const val LENS_BAND_DP = 12f
+    const val LENS_REACH_DP = 15f
+    /** Share of the bend that red and blue differ by, on the rim only. */
+    const val DISPERSION = .03f
+    /** Reach of the diffusion's four samples, in dp, and how much of their mean the busiest content takes. */
+    const val DIFFUSE_DP = 8f
+    const val DIFFUSE = .9f
+
+    const val DARK_CEILING = .185f
+
+    /** Blur of what lies behind, as a Gaussian sigma in dp, for a control and for a sheet, menu or alert. */
+    fun sigmaDp(level: Float, role: GlassRole): Float =
+        if (role == GlassRole.Sheet) along(level, 8f, 12f, 16f) else along(level, 1.4f, 3.6f, 6.5f)
+
+    /** Luminance out = lift + gain · l / (1 + knee · l), and the share of the chroma that goes through. */
+    data class Tone(val lift: Float, val gain: Float, val knee: Float, val chroma: Float) {
+        fun of(l: Float): Float = lift + gain * l / (1f + knee * l)
+    }
+
+    fun tone(dark: Boolean, frost: Float, clarity: Float): Tone {
+        fun at(clear: Float, middle: Float, tinted: Float) = middle + (clear - middle) * clarity + (tinted - middle) * frost
+        return if (dark) Tone(at(.09f, .12f, .15f), at(1f, 1f, .72f), at(1.55f, 2f, 2.4f), at(1f, .9f, .6f))
+        else at(.52f, .57f, .72f).let { lift -> Tone(lift, 1f - lift, 0f, at(1.2f, 1.05f, .7f)) }
+    }
+
+    /** The slider's value between its clear end, its middle and fully frosted glass. */
+    private fun along(level: Float, clear: Float, middle: Float, tinted: Float): Float =
+        middle + (clear - middle) * GlassClarity.clarity(level) + (tinted - middle) * GlassClarity.frost(level)
 }
+
+/** The RenderEffect radius of the blur before the Liquid 27 pass, for a position of the transparency slider. */
+internal fun liquid27BlurPx(level: Float, role: GlassRole, density: Float): Float =
+    SoftBlur.radius(Glass27.sigmaDp(level, role) * (if (density.isFinite()) density.coerceIn(.5f, 6f) else 1f))
 
 internal fun BackdropEffectScope.liquid27Glass(params: GlassParams, radii: FloatArray, frost: Float, light: Liquid27Light,
                                                clarity: Float = 0f, spec: RefractionSpec = RefractionSpec.forPath(GlassMaterialPath.Refractive)): Boolean {
@@ -260,30 +272,38 @@ internal fun applyLiquid27Uniforms(shader: android.graphics.RuntimeShader, w: Fl
 internal fun applyLiquid27Material(shader: android.graphics.RuntimeShader, w: Float, h: Float, lensEdgePx: Float, pad: Float,
                                    density: Float, params: GlassParams, frost: Float, light: Liquid27Light,
                                    clarity: Float = 0f, spec: RefractionSpec = RefractionSpec.forPath(GlassMaterialPath.Refractive)) {
-    // Uniform refraction: a wider band than the Prismal controls, still bounded by the control.
-    val lens = ControlLens.forControl(lensEdgePx, density, params.refractionHeightDp * 2.2f, params.refractionAmountDp * 1.6f)
+    fun unit(value: Float) = if (value.isFinite()) value.coerceIn(0f, 1f) else 0f
+    val dark = params.dark
+    val f = GlassTuning.sanitize(frost)
+    val c = GlassTuning.sanitize(clarity)
+    val held = unit(params.lens)
+    val formed = unit(params.materialize)
+    val lens = ControlLens.forControl(lensEdgePx, density, Glass27.LENS_BAND_DP, Glass27.LENS_REACH_DP)
     // Same capture coordinate contract as the Prismal pass: padding is negative.
     shader.setFloatUniform("offset", -pad, -pad)
     shader.setFloatUniform("contentSize", w + pad * 2f, h + pad * 2f)
     shader.setFloatUniform("lensHeight", lens.heightPx)
     // Materialize: the glass forms by bending the light in, not by fading in.
-    shader.setFloatUniform("lensAmount", lens.amountPx * params.materialize.coerceIn(0f, 1f) * spec.lens)
-    shader.setFloatUniform("dispersion", DesignTokens.Glass.DISPERSION * 1.5f * spec.dispersion)
+    shader.setFloatUniform("lensAmount", lens.amountPx * formed * spec.lens)
+    shader.setFloatUniform("dispersion", Glass27.DISPERSION * spec.dispersion)
     shader.setFloatUniform("quality", spec.quality)
-    // Held as a lens, the glass clears: no frost, almost no milk.
-    val clear = 1f - params.lens.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f } * .85f
-    shader.setFloatUniform("frost", GlassTuning.sanitize(frost) * clear)
-    shader.setFloatUniform("clarity", GlassTuning.sanitize(clarity))
-    // Lighter dark material than the other styles; the cover may tint it slightly.
-    val milk = GlassTint.milk(params.dark)
-    shader.setFloatUniform("milk", milk[0], milk[1], milk[2], (if (params.dark) .10f else .06f) * clear)
-    shader.setFloatUniform("milkFloor", GlassClarity.body(params.role) * clear)
-    shader.setFloatUniform("saturation", if (params.dark) 1.18f else 1.24f)
-    shader.setFloatUniform("materialDark", if (params.dark) 1f else 0f)
+    shader.setFloatUniform("diffuse", if (params.role == GlassRole.Sheet || held > .5f) 0f else Glass27.DIFFUSE_DP * density * (1f - .6f * c),
+        Glass27.DIFFUSE)
+    val tone = Glass27.tone(dark, f, c)
+    shader.setFloatUniform("ceiling", if (dark) Glass27.DARK_CEILING else 1f)
+    // While it forms, the glass goes from the content's own light to its tone.
+    shader.setFloatUniform("tone", tone.lift * (.35f + .65f * formed), tone.gain, tone.knee, tone.chroma)
+    // The cover lends its colour, not its light: labels read the same on every cover.
+    val milk = GlassTint.milk(dark)
+    val light0 = .2126f * milk[0] + .7152f * milk[1] + .0722f * milk[2]
+    shader.setFloatUniform("hue", (milk[0] - light0) * .5f, (milk[1] - light0) * .5f, (milk[2] - light0) * .5f)
+    shader.setFloatUniform("milk", milk[0], milk[1], milk[2], GlassClarity.body(params.role) * (1f - held * .85f))
+    // The contour, dark at the top and bottom, on the sides; the shade under the top edge (the light material's).
+    if (dark) shader.setFloatUniform("edge", .10f, .50f, 0f) else shader.setFloatUniform("edge", .095f, .21f, .026f)
     shader.setFloatUniform("lightDir", light.lightX, light.lightY)
     val glint = light.glint.let { if (it.isFinite()) it.coerceIn(.5f, 1.5f) else 1f }
-    shader.setFloatUniform("rimLight", (if (params.dark) .34f else .46f) * params.materialize.coerceIn(0f, 1f) * glint)
+    shader.setFloatUniform("rimLight", (if (dark) .24f else .34f) * formed * glint)
     shader.setFloatUniform("pixelScale", density)
-    shader.setFloatUniform("touch", light.touchX, light.touchY, light.press.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f })
-    shader.setFloatUniform("lensPress", params.lens.let { if (it.isFinite()) it.coerceIn(0f, 1f) else 0f })
+    shader.setFloatUniform("touch", light.touchX, light.touchY, unit(light.press))
+    shader.setFloatUniform("lensPress", held)
 }

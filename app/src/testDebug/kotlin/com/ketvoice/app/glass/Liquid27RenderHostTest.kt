@@ -43,8 +43,8 @@ class Liquid27RenderHostTest {
         return b
     }
 
-    private fun render(name: String, dark: Boolean, frost: Float, press: Float = 0f, radius: Float = 9999f): Bitmap {
-        val source = backdrop()
+    private fun render(name: String, dark: Boolean, frost: Float, press: Float = 0f, radius: Float = 9999f, source: Bitmap = backdrop(),
+                       spec: RefractionSpec = RefractionSpec.forPath(GlassMaterialPath.Refractive)): Bitmap {
         val out = source.copy(Bitmap.Config.ARGB_8888, true)
         val canvas = Canvas(out)
         ReflectionHelpers.setField(canvas, "mAllowHwFeaturesInSwMode", true)
@@ -57,7 +57,7 @@ class Liquid27RenderHostTest {
         val params = GlassParams.pill(dark = dark)
         val (lx, ly) = GlassLight.direction()
         applyLiquid27Uniforms(shader, panelW, panelH, 0f, 2f, params, glassCornerRadiiOf(radius), frost,
-            Liquid27Light(lx, ly, panelW * .3f, panelH * .5f, press))
+            Liquid27Light(lx, ly, panelW * .3f, panelH * .5f, press), spec = spec)
         canvas.save()
         canvas.translate(left, top)
         canvas.drawRect(0f, 0f, panelW, panelH, Paint().apply { this.shader = shader })
@@ -110,5 +110,72 @@ class Liquid27RenderHostTest {
         val idle = luma(render("probe-idle", dark = true, frost = .5f).getPixel(x, y))
         val pressed = luma(render("probe-pressed", dark = true, frost = .5f, press = 1f).getPixel(x, y))
         assertTrue("Touch glow brightens the glass ($idle → $pressed)", pressed > idle)
+    }
+
+    private fun page(draw: (Canvas) -> Unit): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { draw(Canvas(it)) }
+    private val midY get() = (top + panelH / 2).toInt()
+
+    /** iOS 27: on plain white the glass is told by its edge, darker on the sides than at the top, not by a shadow. */
+    @Test fun onWhiteTheContourIsDarkerThanThePageMostOfAllOnTheSides() {
+        val out = render("white", dark = false, frost = 0f, source = page { it.drawColor(Color.WHITE) })
+        fun darkest(points: List<Pair<Int, Int>>) = points.minOf { (x, y) -> luma(out.getPixel(x, y)) }
+        val side = darkest((0..4).map { (left + it).toInt() to midY })
+        val above = darkest((0..4).map { (left + panelW / 2).toInt() to (top + it).toInt() })
+        val body = luma(out.getPixel((left + panelW / 2).toInt(), midY))
+        assertTrue("side $side", side in 180f..220f); assertTrue("top $above", above in 220f..245f); assertTrue("body $body", body > 244f)
+        // The crisp light right inside the top contour.
+        assertTrue((3..5).maxOf { luma(out.getPixel((left + panelW / 2).toInt(), (top + it).toInt())) } > 250f)
+    }
+
+    /** iOS 27: the dark glass is lighter than a near-black page. */
+    @Test fun darkGlassIsLighterThanADarkPage() {
+        val out = render("near-black", dark = true, frost = 0f, source = page { it.drawColor(Color.rgb(27, 29, 34)) })
+        val body = luma(out.getPixel((left + panelW / 2).toInt(), midY))
+        assertTrue("$body, iOS 27 shows about 59", body in 48f..64f)
+    }
+
+    /** The rim looks inward: near the end of the capsule one sees again what lies further inside. */
+    @Test fun theRimBendsTheLightInward() {
+        val out = render("inward", dark = true, frost = 0f, spec = RefractionSpec(1f, 1f, 0f), source = page { c ->
+            c.drawColor(Color.BLACK)
+            // A white band from 20 to 60 px inside the left end of the capsule, nothing at the rim itself.
+            c.drawRect(left + 20f, 0f, left + 60f, h.toFloat(), Paint().apply { color = Color.WHITE })
+        })
+        val rim = luma(out.getPixel((left + 3f).toInt(), midY)); val middle = luma(out.getPixel((left + panelW / 2).toInt(), midY))
+        assertTrue("the white band is seen at the rim ($rim against $middle)", rim > middle + 40f)
+    }
+
+    /** Text and covers melt, a calm page stays as it is. */
+    @Test fun onlyBusyContentIsDiffused() {
+        fun lines() = page { c ->
+            c.drawColor(Color.WHITE)
+            for (x in 0 until w step 8) c.drawRect(x.toFloat(), 0f, x + 4f, h.toFloat(), Paint().apply { color = Color.BLACK })
+        }
+        fun calm() = page { c -> c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), 0f, Color.rgb(90, 90, 90), Color.rgb(200, 200, 200), Shader.TileMode.CLAMP) }) }
+        fun spread(b: Bitmap): Float { val v = (0 until 64).map { luma(b.getPixel((left + panelW / 2).toInt() + it, midY)) }; return v.max() - v.min() }
+        val still = RefractionSpec(1f, 1f, 0f)
+        val sharp = spread(render("busy-plain", false, 0f, source = lines(), spec = still)); val melted = spread(render("busy", false, 0f, source = lines()))
+        assertTrue("lines $sharp → $melted", melted < sharp * .65f)
+        val before = render("calm-plain", false, 0f, source = calm(), spec = still); val after = render("calm", false, 0f, source = calm())
+        for (x in listOf(.3f, .5f, .7f)) { val px = (left + panelW * x).toInt(); assertEquals(luma(before.getPixel(px, midY)), luma(after.getPixel(px, midY)), 2f) }
+    }
+
+    /** Whatever lies behind, a label in full ink reads at 4.5:1 on the regular and on the frosted glass, light and dark. */
+    @Test fun labelsReadOnTheGlassWhateverLiesBehind() {
+        val levels = listOf(0, 128, 255)
+        val colours = levels.flatMap { r -> levels.flatMap { g -> levels.map { b -> Color.rgb(r, g, b) } } }
+        fun place(i: Int) = (left + 30f + (i % 9) * 51f) to (top + 26f + (i / 9) * 23f)
+        val patches = page { c ->
+            colours.forEachIndexed { i, colour -> val (x, y) = place(i); c.drawRect(x, y, x + 51f, y + 23f, Paint().apply { color = colour }) }
+        }
+        for (dark in listOf(false, true)) for (frost in listOf(0f, 1f)) {
+            val out = render("ink-${if (dark) "dark" else "light"}-${frost.toInt()}", dark, frost, source = patches, spec = RefractionSpec(0f, 0f, 0f))
+            val ink = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
+            colours.forEachIndexed { i, colour ->
+                val (x, y) = place(i)
+                val ratio = com.ketvoice.app.theme.Contrast.contrastRatio(ink, androidx.compose.ui.graphics.Color(out.getPixel(x.toInt() + 25, y.toInt() + 11)))
+                assertTrue("dark $dark frost $frost over ${Integer.toHexString(colour)}: $ratio", ratio >= 4.5f)
+            }
+        }
     }
 }

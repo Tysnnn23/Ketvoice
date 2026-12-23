@@ -26,17 +26,15 @@ class GlassResolutionHostTest {
 
     @After fun reset() { MovingBackdrops.videos.intValue = 0 }
 
-    @Test fun frostedGlassIsBlurredAtAThirdAndAQuarterInEconomy() {
-        assertEquals(1f / 3f, GlassResolution.scale(14f, economy = false, api = 35), 1e-6f)
-        assertEquals(.25f, GlassResolution.scale(14f, economy = true, api = 35), 1e-6f)
-        // About 11 % of the pixels, 6 % in the performance mode.
-        assertEquals(.111f, GlassResolution.NORMAL * GlassResolution.NORMAL, .001f)
-        assertEquals(.0625f, GlassResolution.ECONOMY * GlassResolution.ECONOMY, 1e-6f)
-        // Menus, sheets and alerts blur enough at every transparency to take the third.
+    @Test fun theBlurRunsOnASmallCopyFittedToIt() {
+        // The regular tab bar on a phone (3 px per dp): under a fifth of each side, 4 % of the pixels (11 % until 9.0).
+        val bar = GlassResolution.scale(liquid27BlurPx(GlassClarity.DEFAULT, GlassRole.Control, 3f), economy = false, api = 35)
+        assertTrue("bar $bar", bar in GlassResolution.NORMAL..(.2f))
+        assertTrue(GlassResolution.scale(liquid27BlurPx(GlassClarity.DEFAULT, GlassRole.Control, 3f), economy = true, api = 35) < bar)
+        // Menus, sheets and alerts blur enough at every transparency to take the smallest copy.
         for (i in 0..10) {
-            val level = i / 10f
-            val sheet = Ket27Glass.regular(GlassParams.sheet(34f), level)
-            assertEquals("level $level", GlassResolution.NORMAL, GlassResolution.scale(sheet.blurPx, false, 35), 1e-6f)
+            val sheet = Ket27Glass.regular(GlassParams.sheet(34f), i / 10f, 3f)
+            assertEquals("level $i", GlassResolution.NORMAL, GlassResolution.scale(sheet.blurPx, false, 35), 1e-6f)
         }
     }
 
@@ -49,7 +47,7 @@ class GlassResolutionHostTest {
 
     @Test fun theFractionNeverGoesBelowWhatTheBlurHides() {
         // The clearest navigation glass barely blurs: it keeps more of its resolution, never a visible enlargement.
-        val clear = GlassResolution.scale(liquid27BlurPx(0f, GlassRole.Control), economy = false, api = 35)
+        val clear = GlassResolution.scale(liquid27BlurPx(0f, GlassRole.Control, 2.75f), economy = false, api = 35)
         assertTrue("clear glass at $clear", clear > GlassResolution.NORMAL && clear < 1f)
         var r = .25f
         while (r < 60f) {
@@ -63,7 +61,7 @@ class GlassResolutionHostTest {
     }
 
     @Test fun theSmallBlurMatchesTheFullSizeBlurOnceEnlarged() {
-        for (r in listOf(5f, 14f, 34f)) for (s in listOf(GlassResolution.NORMAL, GlassResolution.ECONOMY)) {
+        for (r in listOf(5f, 14f, 34f)) for (s in listOf(false, true).map { GlassResolution.scale(r, it, 35) }) {
             val small = GlassResolution.smallRadius(r, s)
             assertEquals("r $r s $s", SoftBlur.sigma(r), SoftBlur.sigma(small) / s, .01f)
         }

@@ -71,7 +71,7 @@ class AppearanceSettingsHostTest {
             assertEquals(glass.DEFAULT, AppSettings.glassIntensity.value, 0f)
             fresh().putFloat("glassTint", .5f).commit()
             SettingsStore.load(context)
-            assertEquals(.4f, AppSettings.glassIntensity.value, 1e-4f)
+            assertEquals((glass.DEFAULT + glass.FROSTED) / 2f, AppSettings.glassIntensity.value, 1e-4f)
             // 6.0 to 7.4: Clair keeps its level on the clear part of the travel, Teinté lands near the opaque end.
             fresh().putInt("glassTintLevel", 0).commit()
             SettingsStore.load(context)
@@ -86,10 +86,20 @@ class AppearanceSettingsHostTest {
             fresh().putString("glassTint", "x").putString("glassTintLevel", "y").commit()
             SettingsStore.load(context)
             assertEquals(glass.DEFAULT, AppSettings.glassIntensity.value, 0f)
-            // The tilt switch defaults to on.
-            preferences.edit().remove("glassTilt").commit()
+            // The old default, written by every version since 7.5, becomes the regular glass; a chosen value stays.
+            fresh().putFloat("glassIntensity", .2f).commit()
+            SettingsStore.load(context)
+            assertEquals(glass.DEFAULT, AppSettings.glassIntensity.value, 0f)
+            fresh().putFloat("glassIntensity", .35f).commit()
+            SettingsStore.load(context)
+            assertEquals(.35f, AppSettings.glassIntensity.value, 0f)
+            // The light stays above as on iOS 27: the tilt switch is off on a new install, and kept when it was on.
+            preferences.edit().putBoolean("glassTilt", true).commit()
             SettingsStore.load(context)
             assertTrue(AppSettings.glassTilt.value)
+            preferences.edit().remove("glassTilt").commit()
+            SettingsStore.load(context)
+            assertFalse(AppSettings.glassTilt.value)
         } finally { fresh().commit(); AppSettings.glassIntensity.value = glass.DEFAULT }
     }
 

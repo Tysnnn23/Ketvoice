@@ -18,10 +18,10 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * Light of the Liquid 27 material. The specular highlight of every glass surface follows how
- * the phone is held: turning it sideways swings the light around the rim, tipping it towards
+ * Light of the Liquid 27 material. It comes from straight above and stays there, as on iOS 27; with « Reflets selon
+ * l'inclinaison » on (the listener's choice, off on a new install) the highlight follows how the phone is held: turning it sideways swings the light around the rim, tipping it towards
  * or away from oneself makes the glint brighter or softer, as a real slab of glass would catch
- * a lamp. It rests at the top-left default whenever tilt is not observed (reduced motion,
+ * a lamp. It rests above whenever tilt is not observed (reduced motion,
  * performance mode, Quest, the setting off, no sensor, the app in the background).
  *
  * There is one state, [tilt], fed by one sensor listener ([GlassTiltSensor]) and read only in
@@ -29,7 +29,8 @@ import kotlin.math.sqrt
  * so a sensor event redraws glass but never recomposes a screen.
  */
 object GlassLight {
-    const val REST_DEGREES = 45f
+    /** Straight above, as the light of iOS 27: the highlights sit at the top and the bottom of every glass. */
+    const val REST_DEGREES = 90f
     /** How far the light swings either way from rest when the phone turns sideways. */
     const val RANGE_DEGREES = 32f
     /** How much brighter (or softer) the glint gets when the phone tips towards (or away from) the light. */

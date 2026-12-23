@@ -14,7 +14,7 @@ object SettingsStore {
      */
     internal fun glassIntensity(p: SharedPreferences): Float {
         val glass = com.ketvoice.app.glass.GlassClarity
-        if (p.contains("glassIntensity")) return glass.sanitize(
+        if (p.contains("glassIntensity")) return glass.fromStored(
             runCatching { p.getFloat("glassIntensity", glass.DEFAULT) }.getOrDefault(glass.DEFAULT))
         val tinted = runCatching { p.getBoolean("glassTinted", false) }.getOrDefault(false)
         if (p.contains("glassTintLevel") || tinted) return glass.fromLevel(
@@ -49,7 +49,7 @@ object SettingsStore {
         s.glassIntensity.value = glassIntensity(p)
         s.glassLook.value = runCatching { p.getInt("glassLook", 0) }.getOrDefault(0).coerceIn(0, com.ketvoice.app.glass.GlassLook.MAX)
         s.trueBlack.value = p.getBoolean("trueBlack", false)
-        s.glassTilt.value = p.getBoolean("glassTilt", true)
+        s.glassTilt.value = p.getBoolean("glassTilt", false)
         s.downloadsWifiOnly.value = p.getBoolean("downloadsWifiOnly", false)
         s.playlistUpdates.value = runCatching { p.getBoolean("playlistUpdates", true) }.getOrDefault(true)
         s.panoramicCanvas.value = p.getBoolean("panoramicCanvas", false)
@@ -235,7 +235,7 @@ object SettingsStore {
             .putInt("albumHeader", com.ketvoice.app.ui.sub.AlbumHeader.normalize(s.albumHeader.value))
             .putInt("glassStyle", s.glassStyle.value)
             .putInt("glassLook", s.glassLook.value.coerceIn(0, com.ketvoice.app.glass.GlassLook.MAX))
-            .putFloat("glassIntensity", com.ketvoice.app.glass.GlassClarity.sanitize(s.glassIntensity.value))
+            .putFloat("glassIntensity", com.ketvoice.app.glass.GlassClarity.toStored(s.glassIntensity.value))
             // The tint of 5.x, the levels of 6.0 and Teinté of 7.1 have been converted on loading; they are not written again.
             .remove("glassTint").remove("glassTintLevel").remove("glassTinted")
             .putBoolean("trueBlack", s.trueBlack.value)

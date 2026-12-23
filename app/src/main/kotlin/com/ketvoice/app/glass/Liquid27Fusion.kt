@@ -173,7 +173,8 @@ fun GlassFusionLayer(fusion: GlassFusion, dark: Boolean, modifier: Modifier = Mo
     val params = remember(dark) { GlassParams.navigation(dark = dark) }
     val spec = currentRefractionSpec(mode)
     // 8.3: the fused body, the largest glass of the app, blurs what is behind at a fraction of its size (GlassResolution).
-    val reduced = rememberReducedBackdrop(backdrop, FusedBlur, PerformanceMode)
+    val density = androidx.compose.ui.platform.LocalDensity.current.density
+    val reduced = rememberReducedBackdrop(backdrop, remember(density) { { fusedBlur(density) } }, PerformanceMode)
     Box(modifier.onGloballyPositioned { origin = it.positionInRoot() }.drawBackdrop(
         backdrop = reduced,
         shape = { RectangleShape },
@@ -183,7 +184,7 @@ fun GlassFusionLayer(fusion: GlassFusion, dark: Boolean, modifier: Modifier = Mo
             val level = GlassClarity.position
             val frost = GlassClarity.frost(level)
             val clarity = GlassClarity.clarity(level)
-            val radius = liquid27BlurPx(frost, GlassRole.Control)
+            val radius = fusedBlur(density)
             if (reduced.blursItself(radius)) blur(radius)
             val shapes = fusedShapesFor(fusion.shapes.values, origin)
             // A failed pass must not leave an unshaded blurred rectangle: fall back to panels.
@@ -199,7 +200,7 @@ fun GlassFusionLayer(fusion: GlassFusion, dark: Boolean, modifier: Modifier = Mo
 }
 
 /** The blur under the fused body, read while drawing (the transparency slider moves it). */
-private val FusedBlur: () -> Float = { liquid27BlurPx(GlassClarity.frost(GlassClarity.position), GlassRole.Control) }
+private fun fusedBlur(density: Float): Float = liquid27BlurPx(GlassClarity.position, GlassRole.Control, density)
 
 /** Exposed for [GlassFusionLayer] and the chrome: the mode a control would render in right now. */
 @Composable

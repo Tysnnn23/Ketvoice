@@ -249,18 +249,6 @@ fun AppRoot() {
                 // ---- A cover in flight between its card and its page (ui/motion/CoverZoom) ----
                 com.ketvoice.app.ui.motion.CoverZoomLayer(Modifier.zIndex(2f))
 
-                // ---- Titre compact : quand la page d'un onglet défile, son grand titre
-                //      se réduit en une capsule de verre centrée sous la barre d'état ----
-                CompactTabTitle(
-                    title = when (AppUi.tab.value) {
-                        AppUi.HOME -> "Écouter maintenant"
-                        AppUi.EXPLORER -> "Explorer"
-                        else -> "Bibliothèque"
-                    },
-                    visible = AppUi.overlay.value == AppUi.NONE && AppUi.bottomCollapsed.value &&
-                        !AppUi.showPlayer.value && !imeVisible,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(start = navigationWidth).zIndex(3f))
-
                 if (largeScreen != null && AppUi.overlay.value != AppUi.QUEUE) {
                     com.ketvoice.app.ui.tablet.TabletNavigation(largeScreen, navigationWidth, Modifier.align(Alignment.CenterStart).zIndex(3f))
                 }
@@ -462,15 +450,10 @@ fun AppRoot() {
 }
 
 /**
- * Liquid 27 scroll-edge effect: content softly fades under the status bar and the
- * floating chrome. Drawn inside the captured layer, so the glass refracts the faded
- * content exactly like the reference material. Purely visual and never focusable.
- */
-/**
- * The scroll edges: where content passes under the status bar and under the floating bar,
- * the page colour rises over it with an eased curve (a straight ramp shows a visible line
- * where it ends). Glass over busy content was the first complaint against iOS 26; iOS 27
- * answered with this uniform scroll-edge treatment.
+ * The scroll edges, as on iOS 27. Under the status bar the page colour rises over the content with an eased curve; a
+ * page whose title has gone up into its bar draws there the uniform bar with a hairline (ScrollEdgeTitle). There is
+ * nothing at the bottom: the tab bar's glass diffuses what passes under it by itself. Drawn inside the captured
+ * layer, so the glass sees it too; purely visual and never focusable.
  */
 @Composable
 private fun ScrollEdges(modifier: Modifier, bottom: Boolean) {
@@ -481,12 +464,8 @@ private fun ScrollEdges(modifier: Modifier, bottom: Boolean) {
     Box(modifier.testTag("scroll-edges")) {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
             .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                *ScrollEdge.stops(ScrollEdge.TOP_ALPHA, fromEdge = true).map { (at, alpha) -> at to background.copy(alpha = alpha) }.toTypedArray()))
+                *ScrollEdge.stops(ScrollEdge.TOP_ALPHA).map { (at, alpha) -> at to background.copy(alpha = alpha) }.toTypedArray()))
             .statusBarsPadding().height(30.dp))
-        if (bottom) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-            .background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                *ScrollEdge.stops(ScrollEdge.BOTTOM_ALPHA, fromEdge = false).map { (at, alpha) -> at to theme.background.copy(alpha = alpha) }.toTypedArray()))
-            .navigationBarsPadding().height(140.dp))
         if (season != null && bottom) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
             .drawBehind { with(season) { bottomGlow(com.ketvoice.app.theme.SeasonPulse.phase.floatValue) } }
             .navigationBarsPadding().height(150.dp))
@@ -496,12 +475,11 @@ private fun ScrollEdges(modifier: Modifier, bottom: Boolean) {
 /** The curve of the scroll edges, apart so it can be checked without a screen. */
 internal object ScrollEdge {
     const val TOP_ALPHA = .86f
-    const val BOTTOM_ALPHA = .72f
     /** Cover at [t] (0 at the screen edge, 1 where the edge ends): an ease-out that lands flat. */
     fun cover(t: Float, strongest: Float): Float { val u = 1f - t.coerceIn(0f, 1f); return strongest * u * u * (3f - 2f * u) }
-    /** Gradient stops from top to bottom; [fromEdge] when the screen edge is at the top. */
-    fun stops(strongest: Float, fromEdge: Boolean, count: Int = 12): List<Pair<Float, Float>> =
-        (0..count).map { i -> val at = i.toFloat() / count; at to cover(if (fromEdge) at else 1f - at, strongest) }
+    /** Gradient stops from the screen's top edge down. */
+    fun stops(strongest: Float, count: Int = 12): List<Pair<Float, Float>> =
+        (0..count).map { i -> val at = i.toFloat() / count; at to cover(at, strongest) }
 }
 
 internal data class BackPageTransform(val scale: Float, val translationX: Float)
@@ -510,33 +488,6 @@ internal data class BackPageTransform(val scale: Float, val translationX: Float)
 internal fun predictiveBackPage(progress: Float, fromRightEdge: Boolean, travelPx: Float): BackPageTransform {
     val p = if (progress.isFinite()) progress.coerceIn(0f, 1f) else 0f
     return BackPageTransform(1f - .08f * p, (if (fromRightEdge) -1f else 1f) * travelPx * p)
-}
-
-/**
- * Compact title of a scrolled tab page. Real glass (it sits outside the captured
- * content layer), announced as a heading, and it never takes touches from the list.
- */
-@Composable
-private fun CompactTabTitle(title: String, visible: Boolean, modifier: Modifier = Modifier) {
-    val theme = LocalTheme.current
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(com.ketvoice.app.ui.motion.Motion.Springs.SMOOTH.motion<Float>()) + slideInVertically(com.ketvoice.app.ui.motion.Motion.Springs.SNAPPY.motion(androidx.compose.ui.unit.IntOffset(1, 1))) { -it / 2 },
-        exit = fadeOut(com.ketvoice.app.ui.motion.Motion.Springs.DISMISS.motion<Float>()) + slideOutVertically(com.ketvoice.app.ui.motion.Motion.Springs.DISMISS.motion(androidx.compose.ui.unit.IntOffset(1, 1))) { -it / 2 },
-        modifier = modifier
-    ) {
-        com.ketvoice.app.glass.GlassPanel(
-            Modifier.statusBarsPadding().padding(top = 6.dp).testTag("compact-tab-title"),
-            RoundedCornerShape(50),
-            com.ketvoice.app.glass.GlassParams.navigation(dark = theme.isDark),
-            enabled = AppSettings.liquidGlass.value
-        ) {
-            com.ketvoice.app.ui.common.Text(title, color = theme.onBackground, fontSize = 15.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, maxLines = 1,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp)
-                    .semantics { heading() })
-        }
-    }
 }
 
 /**
