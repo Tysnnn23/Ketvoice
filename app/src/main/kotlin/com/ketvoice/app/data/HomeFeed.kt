@@ -15,9 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import kotlin.random.Random
 
@@ -150,6 +147,7 @@ object HomeFeed {
                 }
         }
         showSavedYouTube(stored.youtube)
+        synchronized(this) { saved = null }
         // 8.1: the personal YouTube home is asked beside the catalogue, no longer after it.
         refreshYouTube()
         scope.launch {
@@ -171,7 +169,7 @@ object HomeFeed {
                     .ifEmpty { defaults.shuffled(random).take(3) }
                 val fetched = coroutineScope {
                     val personalized = async { coroutineScope {
-                        artists.map { artist -> async { search("artist:\"$artist\"") } }.flatMap { it.await() }
+                        artists.map { artist -> async { byArtist(artist) } }.flatMap { it.await() }
                     } }
                     val fresh = async { search(defaults.filterNot { it in artists }.random(random)) }
                     personalized.await() to fresh.await()
@@ -198,15 +196,18 @@ object HomeFeed {
         }
     }
 
-    private fun search(query: String): List<Track> {
-        var c: HttpURLConnection? = null
-        return try {
-            c = URL(ProviderConfig.publicUrl("https://api.deezer.com/search?q=${URLEncoder.encode(query, "UTF-8")}&limit=35") ?: return emptyList())
-                .openConnection() as HttpURLConnection
-            c.connectTimeout = 6000; c.readTimeout = 9000
-            if (c.responseCode !in 200..299) return emptyList()
-            val data = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("data") ?: return emptyList()
-            CatalogRepo.parseTracks(data)
-        } catch (_: Exception) { emptyList() } finally { c?.disconnect() }
+    /**
+     * The titles of [artist] in the catalogue. 9.3: the catalogue no longer understands `artist:"…"` (it searches those very
+     * words: a mix « for you » of strangers, or one title): the name itself is asked, and only titles of that artist are
+     * kept while there are enough of them.
+     */
+    private fun byArtist(artist: String): List<Track> {
+        val found = search(artist)
+        val key = MediaOverrides.normalize(artist)
+        val own = found.filter { MediaOverrides.normalize(it.artist).let { name -> name == key || name.startsWith("$key ") } }
+        return own.ifEmpty { found }
     }
+
+    private fun search(query: String): List<Track> =
+        runCatching { CatalogRepo.parseTracks(CatalogRepo.get("search?q=${URLEncoder.encode(query, "UTF-8")}&limit=35")?.optJSONArray("data")) }.getOrDefault(emptyList())
 }

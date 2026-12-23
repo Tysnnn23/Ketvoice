@@ -130,7 +130,7 @@ object YouTubeApi {
         val body = JSONObject(fields.toString()).put("context", JSONObject().put("client", JSONObject()
             .put("clientName", "WEB_REMIX").put("clientVersion", "1.20241014.01.00").put("hl", "fr").put("gl", "FR")))
         try {
-            CancellableConnection.use({ URL("https://music.youtube.com/youtubei/v1/$endpoint").openConnection() as HttpURLConnection }) { c ->
+            CancellableConnection.use({ Net.open("https://music.youtube.com/youtubei/v1/$endpoint?prettyPrint=false") }) { c ->
             c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
             c.connectTimeout = 7000; c.readTimeout = 12000
             c.setRequestProperty("User-Agent", "Mozilla/5.0")

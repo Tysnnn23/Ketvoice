@@ -20,7 +20,7 @@ class PermanentImageInterceptor(context: Context) : Interceptor {
     /** Addresses whose picture is saved, found once per session (7.5). */
     private val saved = ConcurrentHashMap<String, File>()
     /** Opens a connection; the host tests count them. */
-    internal var open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }
+    internal var open: (URL) -> HttpURLConnection = { Net.open(it) }
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
         val url = when (val data = chain.request.data) {
             is String -> data

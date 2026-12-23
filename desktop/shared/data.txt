@@ -16,6 +16,7 @@ data/ArtistSignatures.kt
 data/SearchHistory.kt
 data/ProviderConfig.kt
 data/CancellableConnection.kt
+data/Net.kt
 data/DownloadValidation.kt
 data/DiskBudget.kt
 data/StreamResolver.kt

@@ -135,7 +135,7 @@ object MusicApi {
         body: String? = null,
         headers: Map<String, String> = emptyMap()
     ): String? = try {
-        val c = (URL(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).openConnection() as HttpURLConnection).apply {
+        val c = Net.open(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 16_000
@@ -218,7 +218,7 @@ object MusicApi {
             val payload = JSONObject().put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
                 .put("context", JSONObject().put("client", JSONObject().put("clientName", name)
                     .put("clientVersion", version).put("hl", "fr").put("gl", "FR"))).toString()
-            val raw = try { CancellableConnection.use({ URL("https://www.youtube.com/youtubei/v1/player").openConnection() as HttpURLConnection }) { c ->
+            val raw = try { CancellableConnection.use({ Net.open("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") }) { c ->
                 c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
                 c.connectTimeout = 6000; c.readTimeout = 8000
                 c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Content-Type", "application/json")

@@ -240,7 +240,7 @@ object ArtworkRepo {
     }
 
     private fun fetch(url: String): String? = try {
-        val c = (URL(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).openConnection() as HttpURLConnection).apply {
+        val c = Net.open(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).apply {
             connectTimeout = 10_000
             readTimeout = 14_000
             setRequestProperty("User-Agent", UA)
