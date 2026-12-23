@@ -13,7 +13,7 @@ class ApkGateTest(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.apk = Path(self.directory.name) / 'Ketvoice.apk'
         with zipfile.ZipFile(self.apk, 'w') as archive:
-            for name in ('AndroidManifest.xml', 'classes.dex', 'resources.arsc'):
+            for name in ('AndroidManifest.xml', 'classes.dex', 'resources.arsc', 'assets/dexopt/baseline.prof'):
                 archive.writestr(name, b'test fixture')
 
     def tools(self, certificate=CERTIFICATE, quest=False, version='3.0.0-Beta3', code=25, debug=False, label=None,
@@ -39,6 +39,13 @@ class ApkGateTest(unittest.TestCase):
         self.assertEqual(64, len(report['sha256']))
         self.assertEqual(CERTIFICATE, report['certificate_sha256'])
         self.assertFalse(report['debuggable'])
+
+    def test_an_apk_without_its_startup_profile_is_rejected(self):
+        with zipfile.ZipFile(self.apk, 'w') as archive:
+            for name in ('AndroidManifest.xml', 'classes.dex', 'resources.arsc'):
+                archive.writestr(name, b'test fixture')
+        with self.tools(), self.assertRaisesRegex(ValueError, 'Missing APK entries'):
+            self.check()
 
     def test_unsigned_rejected_even_with_valid_zip(self):
         with patch('verify_apk.run_tool', side_effect=ValueError('Missing META-INF/MANIFEST.MF')):

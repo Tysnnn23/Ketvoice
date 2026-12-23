@@ -26,7 +26,9 @@ import java.time.Duration
  * with another on the same machine, never a phone's.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = StartupWorkHostTest.Watched::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = StartupWorkHostTest.Watched::class,
+    // Classes of its own: the app started here (its lists, its threads) is not the one the other tests see.
+    instrumentedPackages = ["com.ketvoice.app.startupwork"])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartupWorkHostTest {
     /** Notes the settings files the main thread asks for. */

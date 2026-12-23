@@ -149,31 +149,51 @@ class PageScrollHostTest {
         return composed
     }
 
-    private fun page(name: String, open: () -> Unit): Cost {
+    /** [most]: the composable runs of the drag, never more than this (a count: the same on every machine). */
+    private fun page(name: String, most: Int, open: () -> Unit): Cost {
         compose.mainClock.autoAdvance = false
         compose.setContent { com.ketvoice.app.ui.AppRoot() }
         compose.mainClock.advanceTimeBy(3_000); compose.waitForIdle()
         cost("$name, opening") { compose.runOnUiThread(open); compose.mainClock.advanceTimeBy(1_500); 0 }
         drag(20); drag(20, 22f) // the code and its caches warm
-        return cost("$name, 90 frames of drag") { drag() }
+        return cost("$name, 90 frames of drag") { drag() }.also { assertTrue("$name: ${it.runs} composable runs for 90 frames of drag", it.runs <= most) }
     }
 
-    @Test fun home() { page("home") { AppUi.selectTab(AppUi.HOME) } }
-    @Test fun library() { page("library") { AppUi.selectTab(AppUi.LIBRARY) } }
-    @Test fun libraryTitles() { page("library titles") { com.ketvoice.app.ui.adaptive.LargeScreenNav.librarySection.value = 3; AppUi.selectTab(AppUi.LIBRARY) } }
-    @Test fun playlist() { page("playlist of 300") { AppUi.openPlaylist("big") } }
-    @Test fun downloads() { page("downloads") { AppUi.openDownloads() } }
+    @Test fun home() { page("home", 1_150) { AppUi.selectTab(AppUi.HOME) } }
+    @Test fun library() { page("library", 1_100) { AppUi.selectTab(AppUi.LIBRARY) } }
+    @Test fun libraryTitles() { page("library titles", 3_800) { com.ketvoice.app.ui.adaptive.LargeScreenNav.librarySection.value = 3; AppUi.selectTab(AppUi.LIBRARY) } }
+    @Test fun playlist() { page("playlist of 300", 3_600) { AppUi.openPlaylist("big") } }
+    @Test fun downloads() { page("downloads", 3_200) { AppUi.openDownloads() } }
     @Test fun favourites() {
         AppSettings.favoriteIds.value = tracks.take(200).map { it.id }.toSet()
-        page("favourites of 200") { AppUi.openCatalog(CatalogRequest("favorites", "favorites", "Favoris")) }
+        page("favourites of 200", 3_700) { AppUi.openCatalog(CatalogRequest("favorites", "favorites", "Favoris")) }
         AppSettings.favoriteIds.value = emptySet()
     }
     @Test fun album() {
         val request = CatalogRequest("album", "93", "Album")
         CatalogPageCache.put(request, CatalogPage("Album", "Artiste 1", "https://covers.invalid/1.jpg", tracks.take(40)))
-        page("album of 40") { AppUi.openCatalog(request) }
+        page("album of 40", 4_600) { AppUi.openCatalog(request) }
     }
-    @Test fun history() { page("history") { AppUi.openCatalog(CatalogRequest("history", "history", "Historique")) } }
+    @Test fun history() { page("history", 3_200) { AppUi.openCatalog(CatalogRequest("history", "history", "Historique")) } }
+
+    /** Twelve pages opened and left: what they held is let go (their bitmaps, lists and glass layers). */
+    @Test fun memoryComesBackAfterPagesAreLeft() {
+        compose.mainClock.autoAdvance = false
+        compose.setContent { com.ketvoice.app.ui.AppRoot() }
+        compose.mainClock.advanceTimeBy(3_000); compose.waitForIdle()
+        fun tour() = repeat(4) {
+            for (open in listOf({ AppUi.openPlaylist("big") }, { AppUi.openDownloads() }, { AppUi.openCatalog(CatalogRequest("history", "history", "Historique")) })) {
+                compose.runOnUiThread(open); compose.mainClock.advanceTimeBy(1_200); drag(12)
+                compose.runOnUiThread { AppUi.closeOverlays() }; compose.mainClock.advanceTimeBy(1_200); compose.waitForIdle()
+            }
+        }
+        fun used(): Long { repeat(4) { System.gc(); System.runFinalization(); Thread.sleep(60) }; return Runtime.getRuntime().let { it.totalMemory() - it.freeMemory() } / 1024 }
+        tour(); val used = arrayListOf(used())
+        repeat(3) { tour(); used += used() }
+        println("perf93 memory after each 12 pages opened and left: ${used.joinToString()} KB")
+        // What a page keeps grows at every turn; what else lives in the tests' process moves once.
+        assertTrue("held after the pages were left: $used KB", used.zipWithNext { a, b -> b - a }.min() < 3_000)
+    }
 
     /** A title starting: its state changes one after the other, as Player publishes them, and ten covers found meanwhile. */
     @Test fun titleStart() {
@@ -195,6 +215,7 @@ class PageScrollHostTest {
         repeat(3) { tracks.forEach { MediaOverrides.cover(it, null) } }
         val started = System.nanoTime(); val bytes = allocated()
         compose.runOnUiThread { tracks.forEach { MediaOverrides.cover(it, null) } }
+        assertTrue("a cover looked up allocates almost nothing", (allocated() - bytes) / 1024 / tracks.size < 10)
         println("perf93 cover lookup over 164 catalogue visuals: %.1f µs and %d KB each".format(java.util.Locale.ROOT, (System.nanoTime() - started) / 1e3 / tracks.size, (allocated() - bytes) / 1024 / tracks.size))
     }
 }
