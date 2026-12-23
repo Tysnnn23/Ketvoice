@@ -133,11 +133,19 @@ class PlanTunerTest {
         assertTrue(plan(back, start()).outMs >= 190_000)
     }
 
-    /** No beat to blend on and a last hit at full level: the next title's quiet start comes up under it, over before the hit. */
-    @Test fun aHardEndingWithoutABeatDissolvesIntoAQuietStart() {
+    /** A last hit at full level: the next title's quiet start is heard under it, left whole, and its band comes in right after. */
+    @Test fun aQuietStartComesUpUnderAHardEnding() {
         val a = ending().copy(soundEndMs = 197_000, fallMs = 196_800, hardEnding = true, profile = profile(155_000, 45, { if (it < 197) -14.0 else -80.0 }) { 0.0 })
         val p = plan(a, start())
-        assertTrue("$p", p.kind == MixKind.Wash && p.outMs + p.overlapMs <= 197_000 && p.outMs < 195_500)
+        assertTrue("$p", p.under && p.outMs + p.overlapMs in 197_000..197_400)
+        val band = p.outMs + 6_000 - p.inMs
+        assertTrue("the band at $band", band in 196_900..197_600)
+        val out = DeckAutomation.outgoing(p); val into = DeckAutomation.incoming(p)
+        assertEquals("the last note is left at its level", 1f, out.gain.at(196_990_000), .01f)
+        assertEquals("and gone after it", 0f, out.gain.at((p.outMs + p.overlapMs) * 1000), .01f)
+        assertEquals(p.gain, into.gain.at((p.inMs + 1_000) * 1000), .01f)
+        // Without the decks' effects it cannot be played: the next title follows.
+        assertTrue(!TransitionPlanner.plan(MixFacts(duration, a), MixFacts(duration, start()), MixContext(effects = false), MixSettings()).under)
     }
 
     /** A drop 14 s into the next title, or a build over somebody's last words, is not worth what it leaves out. */

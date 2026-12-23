@@ -16,8 +16,8 @@ internal object BeatMapping {
     private const val MIN_BEATS = 8
     /** A beat within this part of a beat period of the regular grid is on the grid. */
     private const val ON_GRID = .12
-    /** The part of an ending or of a start a mix is played in: the grid is fitted there, a band's drift over the rest of the stretch left out. */
-    const val MIX_SECONDS = 24.0
+    /** The part of an ending or of a start a mix is played in (three chunks of the network): the grid is fitted there, a band's drift over the rest of the stretch left out. */
+    const val MIX_SECONDS = 22.8
     /** Fitted from this many of the beats at most, spread over the zone. */
     private const val SEEDS = 8
 

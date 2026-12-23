@@ -170,10 +170,29 @@ internal object BeatModel {
         open()?.use { net ->
             val spect = BeatSpectrogram.compute(samples)
             mels?.invoke(Mels(spect, originMs))
-            BeatMapping.read(predictSpect(net, spect), dsp, originMs, tail)
+            BeatMapping.read(predictMix(net, spect, dsp, originMs, tail), dsp, originMs, tail)
         }
 
     internal fun predict(net: BeatRunner, samples: FloatArray): BeatPost.Times = predictSpect(net, BeatSpectrogram.compute(samples))
+
+    /**
+     * r12: the network is run where the grid is fitted only (the last or the first [BeatMapping.MIX_SECONDS] of the sound),
+     * each chunk with the music around it: three chunks of 10 s instead of six for a stretch of 45 s.
+     */
+    private fun predictMix(net: BeatRunner, spect: FloatArray, dsp: SegmentAnalysis, originMs: Double, tail: Boolean): BeatPost.Times {
+        val frames = spect.size / BeatSpectrogram.MELS
+        val window = BeatPost.Window(net.frames)
+        fun frame(ms: Long) = ((ms - originMs) / 1000.0 * BeatPost.FPS).toInt()
+        val wanted = (BeatMapping.MIX_SECONDS * BeatPost.FPS).toInt()
+        val until = if (tail) (frame(dsp.soundEndMs) + EDGE).coerceIn(min(frames, window.stride), frames) else 0
+        val from = if (tail) max(0, until - wanted) else (frame(dsp.soundStartMs) - EDGE).coerceIn(0, max(0, frames - window.stride))
+        val starts = BeatPost.starts(from, if (tail) until else min(frames, from + wanted), window)
+        val outputs = starts.map { net.run(BeatPost.chunk(spect, frames, it, window)) }
+        return BeatPost.peaks(BeatPost.aggregate(outputs.map { it.first }, starts, frames, window),
+            BeatPost.aggregate(outputs.map { it.second }, starts, frames, window))
+    }
+    /** Frames read past the first or the last sound (a tenth of a second). */
+    private const val EDGE = 5
 
     private fun predictSpect(net: BeatRunner, spect: FloatArray): BeatPost.Times {
         val frames = spect.size / BeatSpectrogram.MELS

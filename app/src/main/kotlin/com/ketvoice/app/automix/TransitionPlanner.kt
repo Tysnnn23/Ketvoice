@@ -218,6 +218,8 @@ internal data class MixPlan(
     val glide: TempoGlide? = null
 ) {
     val mixes: Boolean get() = kind != MixKind.None
+    /** r12: a [MixKind.Trim] whose next title starts under the last bars of the outgoing one: its quiet start, [hold] of the overlap, then its band after the last note. */
+    val under: Boolean get() = kind == MixKind.Trim && hold > 0f
     /** Position in the incoming title once the outgoing one is gone. */
     val inEndMs: Long get() = inMs + (overlapMs * rate).roundToLong()
     /** The transition follows the beats of the outgoing title. */
@@ -274,7 +276,7 @@ internal object TransitionPlanner {
         val clash = MusicalKey.relation(a.key, b.key) == MusicalKey.Relation.Clash
         fun tuned(plan: MixPlan): MixPlan {
             // A last note at full level that nothing could be blended under for want of a beat dissolves into the next title instead.
-            if (!PlanTuner.tunes(plan) && !(plan.kind == MixKind.Trim && a.hardEnding && !a.fadeOut)) return plan
+            if (!PlanTuner.tunes(plan) && !((plan.kind == MixKind.Trim || plan.kind == MixKind.Echo) && a.hardEnding && !a.fadeOut)) return plan
             val inTime = fits && !plan.reason.startsWith("far apart")
             return PlanTuner.tune(plan, out, incoming, PlanTuner.Limits(end = CutBudget.musicEnd(a), sungUntil = sungUntil,
                 counts = if (inTime) BlendFit.counts(settings, stretch, clash, false, BlendFit.levelGapDb(a, b)) else IntArray(0),

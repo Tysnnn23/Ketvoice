@@ -134,6 +134,7 @@ def score(row):
     s = dict(knows=row["knows"], list=row["list"], style=row["style"], index=row["index"], out=row["out"], into=row["in"], kind=p["kind"],
              reason=p["reason"], overlapMs=p["overlapMs"], bridge=p["bridge"], loop=p["loopUs"] > 0, cut=p["cut"])
     # Excerpts (Music Delta, 13-42 s) are not songs: report.py leaves their pairs out.
+    s["under"] = p["reason"].startswith("quiet start under")
     s["shortest"] = min(row["outDurationMs"], row["inDurationMs"]) / 1000
     if "audio" not in row:
         return s | dict(mixes=False)
@@ -274,6 +275,9 @@ def score(row):
     d2 = np.abs(np.diff(total.mean(axis=1), 2)); r2 = np.maximum(np.abs(np.diff(ra.mean(axis=1), 2)), np.abs(np.diff(rb.mean(axis=1), 2)))
     w = int(rate * .005); m = len(d2) // w
     d2, r2 = d2[:m * w].reshape(m, w).max(axis=1), r2[:m * w].reshape(m, w).max(axis=1)
+    if p["loopUs"] > 0:  # the looped bars bring their own attacks back where the title itself is fading
+        i0, i1 = (int((v / 1000 - begin) / 1000 * rate) // w for v in (p["loopFromUs"], p["loopFromUs"] + p["loopUs"]))
+        r2 = np.maximum(r2, r2[max(0, i0):max(1, i1)].max(initial=0))
     around = np.maximum.reduce([np.roll(r2, q) for q in range(-8, 9)])
     # A noise that lasts (the build of a "rise") is no click: a click stands alone.
     hard = (d2 > .06) & (d2 > 2.2 * around)

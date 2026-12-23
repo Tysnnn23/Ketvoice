@@ -45,9 +45,9 @@ def table(rows):
         "both basses, mean s": mean(get("bassClashSec")), "both basses, p90 s": q(get("bassClashSec"), 90), "pairs with a click, %": share(get("clicks") > 0),
         "highs gone, mean s": mean(get("dullSec")), "lows gone, mean s": mean(get("thinSec")),
         "keys clash over 6 s, %": share(get("keyClashSec") > 6), "longest run of one kind": longest(rows),
-        "no mix or only a trim, %": share([not r["mixes"] or r["kind"] == "Trim" for r in rows]),
+        "no mix or only a trim, %": share([not r["mixes"] or (r["kind"] == "Trim" and not r.get("under")) for r in rows]),
         "cost, mean": mean(get("cost")), "cost, p90": q(get("cost"), 90)}
-    for k, v in sorted(Counter(r["kind"] + ("/bridge" if r["bridge"] else "/loop" if r["loop"] else "/cut" if r["cut"] else "") for r in rows).items()):
+    for k, v in sorted(Counter(r["kind"] + ("/bridge" if r["bridge"] else "/loop" if r["loop"] else "/cut" if r["cut"] else "/under" if r.get("under") else "") for r in rows).items()):
         out["kind " + k + ", %"] = 100 * v / len(rows)
     return out
 

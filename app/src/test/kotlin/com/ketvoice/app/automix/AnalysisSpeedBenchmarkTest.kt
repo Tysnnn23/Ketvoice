@@ -75,6 +75,8 @@ class AnalysisSpeedBenchmarkTest {
         val onsets = median { val t = OnsetTracker(rate, 2, withKey = false); parts.forEach { t.accept16(it) }; envelope = t.snapshot() }
         var keyed: OnsetEnvelope? = null
         val withKey = median { val t = OnsetTracker(rate, 2, withKey = true); parts.forEach { t.accept16(it) }; keyed = t.snapshot() }
+        val voiced = median { val t = OnsetTracker(rate, 2, withKey = true, withVoice = true); parts.forEach { t.accept16(it) }; t.snapshot(); t.profile(0L) }
+        println("analysis-speed: levels and likely voice ${"%.1f".format(voiced - withKey)} ms")
         var beatPcm: BeatPcm? = null
         val beatFeed = median { val b = BeatPcm(rate, 2, 0L); parts.forEach { b.accept16(it) }; beatPcm = b }
         var window: FloatArray? = null
