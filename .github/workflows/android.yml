@@ -48,6 +48,24 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
           restore-keys: gradle-${{ runner.os }}-
 
+      # Restored and saved apart from the job's own result: a failed run keeps what it downloaded.
+      - name: Restore the test runtimes
+        id: robolectric
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('tools/robolectric-runtimes.sha512') }}
+
+      - name: Fetch the test runtimes
+        run: tools/fetch_robolectric.sh
+
+      - name: Save the test runtimes
+        if: steps.robolectric.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: robolectric-${{ hashFiles('tools/robolectric-runtimes.sha512') }}
+
       - name: Grant execute permission for gradlew
         run: chmod +x ./gradlew
 
