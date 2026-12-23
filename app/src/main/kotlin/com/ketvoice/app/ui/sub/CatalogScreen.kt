@@ -69,7 +69,7 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
     var loading by remember(request) { mutableStateOf(page == null && request.kind in listOf("album", "genre", "mix")) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(request, attempt) {
-        if (request.kind == "album" && attempt == 0) page?.let { com.ketvoice.app.data.SavedAnswers.keep("page:album:${request.id}", it) }
+        if (request.kind == "album" && attempt == 0) page?.let { com.ketvoice.app.data.SavedAnswers.keep(com.ketvoice.app.data.SavedAnswers.page(request), it) }
         if (request.kind in listOf("album", "genre", "mix") && !(attempt == 0 && page != null)) {
             loading = true
             val askedAt = com.ketvoice.app.util.Diagnostics.now()
@@ -79,7 +79,7 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
                     page = PersonalMixes.tracks(request.id)?.let { CatalogPage(request.title, "", it.firstOrNull()?.coverUrl, it) }
                 } else {
                     // 9.3: the page as it was last seen, at once; the catalogue is asked again behind it.
-                    val shown = com.ketvoice.app.data.SavedAnswers.latest<CatalogPage>("page:${request.kind}:${request.id}", { it.tracks.isNotEmpty() },
+                    val shown = com.ketvoice.app.data.SavedAnswers.latest<CatalogPage>(com.ketvoice.app.data.SavedAnswers.page(request), { it.tracks.isNotEmpty() },
                         ask = { if (request.kind == "album" && request.id.startsWith("MPRE")) YouTubeCatalog.album(request.id) else CatalogRepo.page(request) },
                         show = { page = it; loading = false })
                     if (!shown) page = null

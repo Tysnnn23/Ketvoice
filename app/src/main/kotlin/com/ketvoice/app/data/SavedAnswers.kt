@@ -27,6 +27,9 @@ object SavedAnswers {
     /** Host tests: null keeps nothing. */
     internal fun useFolder(dir: File?) { folder = dir }
 
+    /** The key of a catalogue page. */
+    fun page(request: CatalogRequest) = "page:${request.kind}:${request.id}"
+
     private fun file(key: String): File? = folder?.let { File(it, DiskBudget.sha256(key)) }
 
     fun <T : Any> read(key: String, type: Type, now: Long = System.currentTimeMillis()): T? = runCatching {

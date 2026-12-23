@@ -68,5 +68,5 @@ class StartupIoHostTest {
         org.junit.Assert.assertTrue("main-thread file operations at start: ${hits.size}\n$report", hits.size <= LIMIT)
     }
 
-    private companion object { const val LIMIT = 10_000; const val DOWNLOADS = 40 }
+    private companion object { const val LIMIT = 240 /* 162 to 181 seen on 2026-12-23 */; const val DOWNLOADS = 40 }
 }

@@ -162,6 +162,8 @@ class LoadLatencyHostTest {
 
     @Test fun homeReleasesOfTheFollowedArtistsLoadTogether() = runBlocking {
         FakeNet.reset(::phone)
+        val folder = File.createTempFile("answers", "").apply { delete(); mkdirs() }
+        com.ketvoice.app.data.SavedAnswers.useFolder(folder)
         val artists = listOf("Werenoi", "Gazo", "Tiakola", "Ninho", "SCH", "Damso")
         val known = artists.flatMapIndexed { a, name -> (0..2).map { Track("h$a-$it", "T$it", name, "A") } }
         val counts = known.associate { it.id to 3 }
@@ -170,6 +172,17 @@ class LoadLatencyHostTest {
         val took = ms(start)
         report("home: « Nouveautés de vos artistes » for ${artists.size} artists in $took ms (${FakeNet.calls.size} requests, ${releases.size} albums)")
         assertTrue("the releases load in parallel: $took ms", took < 1_500)
+        // 9.3: the next start shows them from the disk, and asks nobody again within six hours.
+        fun forget(name: String, value: Any?) = HomeReleases::class.java.getDeclaredField(name).apply { isAccessible = true }.set(HomeReleases, value)
+        forget("cache", null); forget("cacheKey", emptyList<String>()); forget("restored", false); FakeNet.calls.clear()
+        val again = System.nanoTime()
+        val shown = HomeReleases.saved()
+        val shownMs = ms(again)
+        assertEquals(releases, HomeReleases.load(known, counts, emptySet(), nowMs = 2L))
+        report("home: the same shelf on the next start in $shownMs ms (${FakeNet.calls.size} requests)")
+        assertEquals(releases, shown); assertEquals(0, FakeNet.calls.size); assertTrue("$shownMs ms", shownMs < 300)
+        com.ketvoice.app.data.SavedAnswers.useFolder(null); folder.deleteRecursively()
+        Unit
     }
 
     @Test fun homeShowsThePersonalYouTubeHomeWithoutWaitingForTheCatalogue() = runBlocking {
