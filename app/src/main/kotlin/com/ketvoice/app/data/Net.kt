@@ -5,6 +5,7 @@ import okhttp3.Connection
 import okhttp3.ConnectionPool
 import okhttp3.EventListener
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -27,9 +28,33 @@ import java.util.concurrent.TimeUnit
  * time limits, headers and error handling. Playback, downloads and uploads keep the platform's connections.
  */
 internal object Net {
-    private val pool = ConnectionPool(6, 5, TimeUnit.MINUTES)
-    val client: OkHttpClient by lazy {
-        OkHttpClient.Builder().connectionPool(pool).eventListener(FirstConnection).build()
+    /** After this long without a request the line may have died unseen (a router's or a carrier's memory, the phone asleep). */
+    internal const val IDLE_MS = 2 * 60_000L
+    private fun pool() = ConnectionPool(6, IDLE_MS, TimeUnit.MILLISECONDS)
+
+    private val first = lazy { OkHttpClient.Builder().connectionPool(pool()).eventListener(FirstConnection).addNetworkInterceptor(SameHostSecrets).build() }
+    private var kept: OkHttpClient? = null
+    private var usedAt = 0L
+    /** The clock on the wall: the other ones, the pool's with them, stop while the phone sleeps. */
+    internal var clock: () -> Long = System::currentTimeMillis
+
+    /** The connections of now: after [IDLE_MS] at rest, new ones rather than a request lost on a dead one until its time limit. */
+    val client: OkHttpClient @Synchronized get() {
+        val now = clock()
+        if (kept != null && now - usedAt !in 0..IDLE_MS) renew()
+        usedAt = now
+        return kept ?: first.value.also { kept = it }
+    }
+
+    /**
+     * The network changed (NetWatch): what comes next opens its own connection on the new one. What is under way goes on
+     * where it is: Android keeps the former network a while, or ends its sockets at once.
+     */
+    @Synchronized fun renew() {
+        val old = kept ?: return
+        kept = old.newBuilder().connectionPool(pool()).build()
+        FirstConnection.forget()
+        runCatching { old.connectionPool.evictAll() }
     }
 
     /** Replaced by the host tests (FakeNet). */
@@ -39,27 +64,41 @@ internal object Net {
     fun open(url: URL): HttpURLConnection = opener(url)
 }
 
+/** A redirection to another server never carries what was meant for the first one: its keys, sessions and cookies stay behind. */
+internal object SameHostSecrets : Interceptor {
+    private val plain = setOf("host", "connection", "accept", "accept-encoding", "accept-language", "user-agent", "content-type", "content-length", "transfer-encoding", "range")
+    override fun intercept(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        if (request.url.host == chain.call().request().url.host) return chain.proceed(request)
+        val clean = request.newBuilder()
+        request.headers.names().filter { it.lowercase() !in plain }.forEach { clean.removeHeader(it) }
+        return chain.proceed(clean.build())
+    }
+}
+
 /**
  * The first request to a server opens its connection; those that come meanwhile wait for it and share it, instead of each
- * securing one that is thrown away a moment later (twenty covers, from a fast line: 360 ms, then 234 ms). A server that
- * is slow to answer holds nobody longer than [WAIT_MS].
+ * securing one that is thrown away a moment later (twenty covers, from a fast line: 360 ms, then 234 ms). They wait for
+ * the connection only, never for the answer, and no longer than [WAIT_MS].
  */
 internal object FirstConnection : EventListener() {
     private const val WAIT_MS = 1_500L
-    /** After this long without a request the kept connection may be gone (the pool lets it go at five minutes). */
-    private const val IDLE_MS = 4 * 60_000L
     private class Opening { val done = java.util.concurrent.CountDownLatch(1); @Volatile var usedAt = now() }
     private val servers = java.util.concurrent.ConcurrentHashMap<String, Opening>()
     private fun now() = System.nanoTime() / 1_000_000
 
-    fun await(host: String) {
-        val known = servers.compute(host) { _, o -> o?.takeIf { now() - it.usedAt < IDLE_MS } } ?: run {
+    /** Returns at once when [stopped]. */
+    fun await(host: String, stopped: () -> Boolean = { false }) {
+        val known = servers.compute(host) { _, o -> o?.takeIf { now() - it.usedAt < Net.IDLE_MS } } ?: run {
             // This one opens it.
             servers.putIfAbsent(host, Opening()) ?: return
         }
         known.usedAt = now()
-        known.done.await(WAIT_MS, TimeUnit.MILLISECONDS)
+        val until = now() + WAIT_MS
+        while (!stopped() && now() < until) if (known.done.await(50, TimeUnit.MILLISECONDS)) return
     }
+
+    fun forget() = servers.values.toList().forEach { it.done.countDown() }.also { servers.clear() }
 
     private fun opened(call: Call) { servers[call.request().url.host]?.done?.countDown() }
     override fun connectionAcquired(call: Call, connection: Connection) = opened(call)
@@ -99,14 +138,15 @@ internal class NetConnection(private val base: OkHttpClient, url: URL) : HttpURL
                 .writeTimeout(readTimeout.toLong(), TimeUnit.MILLISECONDS).build()
             val request = Request.Builder().url(target)
             sent.forEach { (key, value) -> request.header(key, value) }
-            // The platform's own name, as its connections send it when the caller gives none.
-            if (getRequestProperty("User-Agent") == null) System.getProperty("http.agent")?.let { request.header("User-Agent", it) }
+            // The platform's own name, as its connections send it when the caller gives none (a phone's name may hold any letter).
+            if (getRequestProperty("User-Agent") == null) System.getProperty("http.agent")
+                ?.let { name -> request.header("User-Agent", name.map { if (it in ' '..'~') it else '?' }.joinToString("")) }
             val bytes = body?.toByteArray() ?: ByteArray(0).takeIf { method == "POST" || method == "PUT" }
             request.method(method, bytes?.toRequestBody(null))
             val next = client.newCall(request.build()).also { call = it }
-            FirstConnection.await(target.host)
+            FirstConnection.await(target.host) { stopped }
             if (stopped) next.cancel()
-            return next.execute().also { response = it; connected = true }
+            return next.execute().also { response = it; connected = true; url = it.request.url.toUrl() }
         } catch (refused: IllegalArgumentException) {
             throw IOException(refused.message, refused).also { failure = it }
         } catch (failed: IOException) { failure = failed; throw failed }

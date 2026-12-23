@@ -41,7 +41,8 @@ object StartWarmup {
             { com.ketvoice.app.data.HomeFeed.warm(app) })
         launch("ketvoice-covers-warmup", { com.ketvoice.app.data.SecureSessionStore.warm(app) }, { com.ketvoice.app.data.MediaOverrides.warm(app) },
             { com.ketvoice.app.data.ArtworkRepo.init(app) }, { com.ketvoice.app.data.CanvasRepo.init(app) },
-            { com.ketvoice.app.data.ArtistSignatures.init(app) }, { com.ketvoice.app.player.AudioCache.init(app) })
+            { com.ketvoice.app.data.ArtistSignatures.init(app) }, { com.ketvoice.app.player.AudioCache.init(app) },
+            { com.ketvoice.app.data.NetWatch.start(app) })
     }
 
     private fun launch(name: String, vararg work: () -> Unit) = Thread({ work.forEach { runCatching(it) } }, name)
