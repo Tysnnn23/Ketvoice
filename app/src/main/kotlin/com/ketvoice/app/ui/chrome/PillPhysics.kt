@@ -114,13 +114,16 @@ internal object TabPill {
      * On a white page it is a twelfth darker than the bar and in dark clearly darker, as on iOS 27; and as its light
      * hardly depends on the page any more, the selected label reads on it whatever scrolls beneath.
      */
-    fun wash(dark: Boolean): Color = if (dark) Color(0xFF101114).copy(alpha = .72f) else Color(0xFFE8E8ED).copy(alpha = .88f)
+    fun wash(dark: Boolean): Color = if (dark) Color(0xFF101114).copy(alpha = .72f) else Color(0xFFEFEFF4).copy(alpha = .85f)
     val WASH_MODE = BlendMode.Luminosity
+
+    /** Over the wash in light, iOS's neutral fill: the selection stands out on a coloured page too. */
+    val FILL = Color(0xFF8E8E93).copy(alpha = .14f)
 
     /** The accent as the selected tab wears it: the same hue, darker or lighter just enough to read on [wash]. */
     fun ink(accent: Color, dark: Boolean): Color {
         // The hardest the wash gets: over a bar on a black page in light, on a white one in dark.
-        val ground = if (dark) Color(0xFF2B2B2D) else Color(0xFFDADADA)
+        val ground = if (dark) Color(0xFF2B2B2D) else Color(0xFFD4D4D4)
         return com.ketvoice.app.theme.CoverLegibility.inkOn(accent, ground)
     }
 

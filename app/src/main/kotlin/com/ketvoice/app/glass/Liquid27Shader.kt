@@ -172,7 +172,8 @@ float4 main(float2 coord) {
     if (depth < rimZone) {
         float d = depth / px;
         float facing = dot(n, lightDir);
-        float lit = facing * facing * (facing > 0.0 ? 1.0 : 0.92);
+        // A held drop catches the light all around.
+        float lit = mix(facing * facing * (facing > 0.0 ? 1.0 : 0.92), 1.0, held * 0.4);
         // Contour: the dark hairline, drawn before the light so the light stays crisp beside it.
         float contour = 1.0 - smoothstep(0.35, 0.95, d);
         color *= 1.0 - contour * mix(edge.y, edge.x, smoothstep(0.15, 0.95, lit));
@@ -302,7 +303,7 @@ internal fun applyLiquid27Material(shader: android.graphics.RuntimeShader, w: Fl
     shader.setFloatUniform("hue", (milk[0] - light0) * .5f, (milk[1] - light0) * .5f, (milk[2] - light0) * .5f)
     shader.setFloatUniform("milk", milk[0], milk[1], milk[2], GlassClarity.body(params.role) * (1f - held * .85f))
     // The contour, dark at the top and bottom, on the sides; the shade under the top edge (the light material's).
-    if (dark) shader.setFloatUniform("edge", .10f, .50f, 0f) else shader.setFloatUniform("edge", .095f, .21f, .026f)
+    if (dark) shader.setFloatUniform("edge", .10f, .50f * (1f - .7f * held), 0f) else shader.setFloatUniform("edge", .095f, .21f, .026f)
     shader.setFloatUniform("lightDir", light.lightX, light.lightY)
     val glint = light.glint.let { if (it.isFinite()) it.coerceIn(.5f, 1.5f) else 1f }
     shader.setFloatUniform("rimLight", (if (dark) .24f else .34f) * (1f + .9f * held) * formed * glint)

@@ -194,17 +194,20 @@ internal class PadAction(val icon: ImageVector, val label: String, val tag: Stri
 
 /**
  * Several actions in one capsule, side by side with nothing between them: one object to look
- * at instead of a row of separate bubbles. Each icon keeps a full touch target. It sits in a
- * page's content, so it is a plain fill, not glass (7.1); [captured] is kept for its callers.
+ * at instead of a row of separate bubbles. Each icon keeps a full touch target. In a
+ * page's content it is a plain fill, not glass (7.1); in a page's top bar ([inBar]) it is glass, as the buttons beside it.
  */
 @Composable
-internal fun GlassButtonPad(actions: List<PadAction>, modifier: Modifier = Modifier, height: Dp = 48.dp, captured: Boolean = false,
+internal fun GlassButtonPad(actions: List<PadAction>, modifier: Modifier = Modifier, height: Dp = 48.dp, inBar: Boolean = false,
                             tag: String? = null) {
     if (actions.isEmpty()) return
     val theme = LocalTheme.current
     val haptic = rememberHaptics()
-    Box(modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier).clip(RoundedCornerShape(999.dp))
-        .background(plainFill(theme.isDark))) {
+    val capsule = RoundedCornerShape(999.dp)
+    Box(modifier.then(if (tag != null) Modifier.testTag(tag) else Modifier)
+        .then(if (inBar) Modifier else Modifier.clip(capsule).background(plainFill(theme.isDark)))) {
+        if (inBar) com.ketvoice.app.glass.GlassPanel(Modifier.matchParentSize(), capsule,
+            com.ketvoice.app.glass.GlassParams.circle(dark = theme.isDark), enabled = com.ketvoice.app.data.AppSettings.liquidGlass.value) {}
         Row(Modifier.padding(horizontal = if (actions.size > 1) 3.dp else 0.dp), verticalAlignment = Alignment.CenterVertically) {
             actions.forEach { action ->
                 Box(Modifier.size(width = if (actions.size > 1) 44.dp else height, height = height).clip(RoundedCornerShape(999.dp))

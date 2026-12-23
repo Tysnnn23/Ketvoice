@@ -204,7 +204,7 @@ fun MiniPlayerPill(
                             localize = false,
                             style = T.sub.copy(fontSize = 12.5.sp),
                             // Ink let through a little, not a fixed grey: it stays readable over any cover.
-                            color = th.onBackground.copy(alpha = if (th.isDark) .88f else .74f),
+                            color = th.onBackground.copy(alpha = if (th.isDark) .88f else .80f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -224,6 +224,7 @@ fun MiniPlayerPill(
 
             // Ligne de progression animée (composant isolé du tic)
             MiniProgressLine(
+                start = if (compact) 47.dp else 64.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -332,16 +333,16 @@ private fun MiniExtras(extras: List<com.ketvoice.app.ui.player.MiniAction>) {
 
 /** Fine ligne de progression sous le mini-lecteur — collecte la position indépendamment. */
 @Composable
-private fun MiniProgressLine(modifier: Modifier = Modifier) {
+private fun MiniProgressLine(modifier: Modifier = Modifier, start: Dp = 18.dp) {
     // Interpolation linéaire continue : plus aucun saut entre les tics de position.
     // Read while drawing (6.6), and followed in an effect (7.6): the line is no longer composed at each 200 ms tick.
     val smooth = rememberProgressGlide()
-    // A hairline inset from the pill's edges: a faint track and the accent filling it.
+    // A hairline under the title, clear of the cover and of the pill's curve: a faint track and the accent filling it.
     val accent = LocalTheme.current.accent
     Box(
         modifier
-            .padding(start = 18.dp, end = 18.dp, bottom = 3.dp)
-            .height(2.5.dp)
+            .padding(start = start, end = 22.dp, bottom = 3.5.dp)
+            .height(2.dp)
             .clip(RoundedCornerShape(2.dp))
             .background(LocalTheme.current.onBackground.copy(alpha = .10f))
             .testTag("mini-progress")
@@ -760,8 +761,10 @@ private fun Modifier.tabPill(pill: PillMotion, height: androidx.compose.runtime.
 /** The flat selection of iOS 27 ([TabPill.wash]), a capsule filling what draws it; [shown] 0..1. */
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.tabWash(dark: Boolean, shown: Float) {
     val wash = TabPill.wash(dark)
-    if (shown > 0f) drawRoundRect(wash.copy(alpha = wash.alpha * shown),
-        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension / 2f), blendMode = TabPill.WASH_MODE)
+    if (shown <= 0f) return
+    val round = androidx.compose.ui.geometry.CornerRadius(size.minDimension / 2f)
+    drawRoundRect(wash.copy(alpha = wash.alpha * shown), cornerRadius = round, blendMode = TabPill.WASH_MODE)
+    if (!dark) drawRoundRect(TabPill.FILL.copy(alpha = TabPill.FILL.alpha * shown), cornerRadius = round)
 }
 
 /** Places its content only while the pill is lifted: at rest the lens is not drawn at all. */

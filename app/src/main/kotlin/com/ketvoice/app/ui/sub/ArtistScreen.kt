@@ -195,7 +195,7 @@ internal fun ArtistPageFrame(request: AppUi.ArtistRequest, page: ArtistPage?, lo
                     com.ketvoice.app.ui.common.Icon(KetIcons.Play, "Lecture", tint = theme.accent, modifier = Modifier.size(20.dp))
                 }
             }
-            com.ketvoice.app.ui.common.GlassButtonPad(padActions, height = 44.dp, captured = true, tag = "artist-actions")
+            com.ketvoice.app.ui.common.GlassButtonPad(padActions, height = 44.dp, inBar = true, tag = "artist-actions")
         }
     }
     }

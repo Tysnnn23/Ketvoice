@@ -136,11 +136,17 @@ class GlassSheetRenderHostTest(private val page: String, private val dark: Boole
             }
         } }
         compose.mainClock.advanceTimeBy(2500)
-        compose.waitForIdle()
-        val image = photograph()
-        val file = File("build/host-ui-preview/glass-sheet/$page-${if (dark) "dark" else "light"}.png")
-        file.parentFile?.mkdirs()
-        file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        assertTrue(image.width >= 1200)
+        // The listener's slider: its middle, its clear end, frosted, its tinted end.
+        for ((name, level) in listOf("" to GlassClarity.DEFAULT, "-clear" to 0f, "-frosted" to GlassClarity.FROSTED, "-tinted" to 1f)) {
+            AppSettings.glassIntensity.value = level
+            compose.mainClock.advanceTimeBy(600)
+            compose.waitForIdle()
+            val image = photograph()
+            val file = File("build/host-ui-preview/glass-sheet/$page-${if (dark) "dark" else "light"}$name.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            assertTrue(image.width >= 1200)
+        }
+        AppSettings.glassIntensity.value = GlassClarity.DEFAULT
     }
 }

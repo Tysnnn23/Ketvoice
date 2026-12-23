@@ -26,6 +26,8 @@ internal object TransportMorph {
     private val play = arrayOf(
         floatArrayOf(.20f, .08f, .50f, .27f, .50f, .73f, .20f, .92f),
         floatArrayOf(.50f, .27f, .88f, .50f, .88f, .50f, .50f, .73f))
+    /** Play whole, along the outer edges of its two halves. */
+    val triangle = floatArrayOf(.20f, .08f, .88f, .50f, .20f, .92f)
     private val pause = arrayOf(
         floatArrayOf(.18f, .08f, .41f, .08f, .41f, .92f, .18f, .92f),
         floatArrayOf(.59f, .08f, .82f, .08f, .82f, .92f, .59f, .92f))
@@ -51,7 +53,11 @@ internal fun TransportGlyphAt(progress: Float, modifier: Modifier = Modifier, ti
         val corner = if (rounded) size.minDimension * .07f else 0f
         // Both halves in one path: drawn apart, their anti-aliased edges left a dark seam down the middle of play.
         val p = Path()
-        for (part in parts) {
+        // At rest play is one triangle: rounded apart, its halves left a notch where they meet.
+        if (progress in -.001f..0.001f) TransportMorph.triangle.let { t ->
+            p.moveTo(t[0] * size.width, t[1] * size.height); p.lineTo(t[2] * size.width, t[3] * size.height)
+            p.lineTo(t[4] * size.width, t[5] * size.height); p.close()
+        } else for (part in parts) {
             for (i in 0..3) {
                 val x = part[i * 2] * size.width
                 val y = part[i * 2 + 1] * size.height

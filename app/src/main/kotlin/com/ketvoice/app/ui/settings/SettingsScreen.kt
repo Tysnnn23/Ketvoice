@@ -114,7 +114,7 @@ fun SettingsScreen() {
         Column(
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(LocalSettingsScroll.current)
                 .navigationBarsPadding().padding(top = LocalSettingsTopInset.current, bottom = 32.dp)
         ) {
             val testing = remember { mutableStateOf(false) }
