@@ -65,6 +65,9 @@ class StartupWorkHostTest {
     @Test fun whatTheMainThreadDoesBeforeTheFirstFrame() {
         val plain = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(plain).declareComponentUnbindable(android.content.ComponentName(plain, com.ketvoice.app.player.PlaybackService::class.java))
+        // The classes a start uses, loaded beforehand when a list of them is given: on a phone they are compiled in the APK,
+        // here each is rewritten by Robolectric, one thread at a time, which would hide what the threads of the start gain.
+        System.getProperty("perf.classes")?.let { list -> File(list).readLines().forEach { runCatching { Class.forName(it, false, javaClass.classLoader) } } }
         files(plain); (plain as Watched).asked.clear()
         // As on a phone: what the app leaves out on the host (its readings beside the main thread) runs here.
         org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", "host")

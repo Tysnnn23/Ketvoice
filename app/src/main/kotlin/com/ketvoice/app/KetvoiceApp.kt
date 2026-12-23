@@ -81,9 +81,9 @@ class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configurati
         if (android.os.Build.FINGERPRINT != "robolectric")
             start(LiteTuning.StartWork.DiscoverySchedule) { com.ketvoice.app.data.SmartOffline.schedule(this) }
         // The Canvas of favourites and playlists are fetched ahead on Wi-Fi (6.2.3): its own coroutine, first run 45 s after the start.
-        if (android.os.Build.FINGERPRINT != "robolectric") runCatching { com.ketvoice.app.data.CanvasPreload.start(this) }
+        if (android.os.Build.FINGERPRINT != "robolectric") afterFirstScreen { com.ketvoice.app.data.CanvasPreload.start(this) }
         // 8.2: on Wi-Fi, the pages and covers likely to be opened next (bounded, cancelled when the title changes).
-        if (android.os.Build.FINGERPRINT != "robolectric") runCatching { com.ketvoice.app.data.SmartPrefetch.start(this) }
+        if (android.os.Build.FINGERPRINT != "robolectric") afterFirstScreen { com.ketvoice.app.data.SmartPrefetch.start(this) }
         // Keeps the placed home-screen widgets in step with playback (7.4: no drawing while none is placed).
         // (Quest and TV have no home-screen widgets.)
         if (!BuildConfig.IS_QUEST && !BuildConfig.IS_TV) start(LiteTuning.StartWork.Widgets) { com.ketvoice.app.widget.NowPlayingWidgets.start(this) }
@@ -92,6 +92,9 @@ class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configurati
             runCatching { Thread.sleep(20_000); com.ketvoice.app.data.DiskBudget.trimAll(this) }
         }, "ketvoice-disk-budget").apply { isDaemon = true; priority = Thread.MIN_PRIORITY }.start()
     }
+
+    /** What only prepares later pages: the first screen no longer waits for it (9.3). */
+    private fun afterFirstScreen(block: () -> Unit) { android.os.Handler(mainLooper).postDelayed({ runCatching(block) }, 1_500) }
 
     /**
      * Away from the screen on battery, the separation models (up to a few hundred MB once used) are let go:

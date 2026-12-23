@@ -19,6 +19,7 @@ data/CancellableConnection.kt
 data/Net.kt
 data/DownloadValidation.kt
 data/DiskBudget.kt
+data/CoverSizes.kt
 data/StreamResolver.kt
 data/StreamQuality.kt
 data/SourcePriority.kt
