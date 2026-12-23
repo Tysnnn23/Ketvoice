@@ -58,15 +58,19 @@ jobs:
           stage="stage"
           mkdir -p "$stage"
           cp artifact/mobile/release/*.apk "$stage/Ketvoice-$version.apk"
-          cp artifact/quest/release/*.apk "$stage/Ketvoice-$version-Quest.apk"
-          # Ketvoice Lite (6.1): the lighter phone APK, published beside the other two.
-          lite=(artifact/lite/release/*.apk)
-          [ -f "${lite[0]}" ] && [ "${#lite[@]}" -eq 1 ] || { echo "::error::The CI artifact must hold exactly one Lite APK (lite/release/*.apk)"; exit 1; }
-          cp "${lite[0]}" "$stage/Ketvoice-$version-Lite.apk"
+          # The phone APK is always published; Quest and Lite (6.1) when the validation record lists them.
+          apks=("Ketvoice-$version.apk")
+          for edition in Quest Lite; do
+            grep -q "\"Ketvoice-$version-$edition.apk\"" "$meta/validation.json" || continue
+            built=(artifact/"${edition,,}"/release/*.apk)
+            [ -f "${built[0]}" ] && [ "${#built[@]}" -eq 1 ] || { echo "::error::The CI artifact must hold exactly one $edition APK"; exit 1; }
+            cp "${built[0]}" "$stage/Ketvoice-$version-$edition.apk"
+            apks+=("Ketvoice-$version-$edition.apk")
+          done
           cp "$meta/RELEASE-NOTES.md" "$meta/validation.json" "$meta/SHA256SUMS.txt" "$stage/"
           cd "$stage"
           # The checksum list must cover exactly the payload, and every file must match it.
-          expected=$(printf '%s\n' "Ketvoice-$version.apk" "Ketvoice-$version-Quest.apk" "Ketvoice-$version-Lite.apk" \
+          expected=$(printf '%s\n' "${apks[@]}" \
             RELEASE-NOTES.md validation.json | sort)
           listed=$(cut -d' ' -f3- SHA256SUMS.txt | sort)
           [ "$expected" = "$listed" ] || { echo "::error::SHA256SUMS.txt does not cover exactly the payload"; exit 1; }
@@ -100,6 +104,7 @@ jobs:
           record = {a["name"]: a for a in json.load(open("stage/validation.json"))["apks"]}
           for name, edition in ((f"Ketvoice-{version}.apk", "mobile"), (f"Ketvoice-{version}-Quest.apk", "quest"),
                                 (f"Ketvoice-{version}-Lite.apk", "lite")):
+              if edition != "mobile" and name not in record: continue  # not part of this release
               assert name in record, f"{name} is missing from the validation record"
               checked = verify(Path("stage") / name, bt, version, code, edition=edition)
               assert checked == record[name], f"{name} no longer matches its validation record"
@@ -129,7 +134,7 @@ jobs:
           cd stage
           gh release create "$TAG" --draft --target "$source" --title "Ketvoice $version" \
             --notes-file RELEASE-NOTES.md \
-            "Ketvoice-$version.apk" "Ketvoice-$version-Quest.apk" "Ketvoice-$version-Lite.apk" \
+            ./*.apk \
             RELEASE-NOTES.md validation.json SHA256SUMS.txt
           mkdir -p ../check
           gh release download "$TAG" --dir ../check
