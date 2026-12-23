@@ -11,7 +11,7 @@
 
 ![Ketvoice](ketvoice-banner.png)
 
-**versionCode 157** — Ketmix places its transitions by foreseeing how they will sound and runs a complete rhythm model, the glass follows what is behind it, and pages, covers and the start are faster. Phone, Lite and Quest only.
+**versionCode 157** — Ketmix places its transitions by foreseeing how they will sound and runs a complete rhythm model, the glass follows what is behind it, and pages, covers and the start are faster. Phone and tablet APK only; Lite and Quest stay on 9.1.2.
 
 - Rhythm model (`automix/BeatRope.kt`, `app/build.gradle.kts` `BeatModelAsset`): the published `ketmix-beat-v1` file has rows 300–499 of its rotary position table empty; the build completes the packaged copy, a downloaded copy is completed in memory, the published file and its digest are unchanged. Readings carry `bm` = 2; older ones are read again once. The network runs only where a mix is played (6 runs a title instead of 12). `BeatRopeTest`.
 - Placement (`automix/PlanTuner.kt`, `SoundProfile.kt`, `MixPlan.under`, `Endings.ended`): level and likely-voice profile every half second, stored with the analysis; a few hundred neighbours of the plan weighed through the decks' own curves, off the main thread; a quiet start is heard under the ending; a pickup lands on its beat in a loop blend. Automatic style only. Measured with `tools/ketmix-bench` on 145 held-out pairs of MUSDB18 (lyrics unknown / known): over 1 s of near silence 41 → 14.5 % / 44 → 18 %, median dip 6.9 → 3.2 LU / 7.0 → 3.2 LU, blends in time 0.7 → 11 % / 4.1 → 9.7 %; seconds with both basses, key clashes and the median of outgoing music left out rose. `PlanTunerTest`, `KetmixCorpusBenchTest` (only with its corpus).

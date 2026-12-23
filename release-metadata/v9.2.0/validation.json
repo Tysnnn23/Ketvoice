@@ -1,0 +1,138 @@
+{
+  "schema": 8,
+  "version": "9.2.0",
+  "versionCode": 157,
+  "source_commit": "c1569add9ed102f8c40e0bdbfe3c860a1f3517c0",
+  "created_at": "2026-12-23T19:01:56.635229+00:00",
+  "build_origin": {
+    "kind": "github_actions_with_owner_discord_sdk",
+    "workflow": "android.yml",
+    "run_id": 51410573765,
+    "artifact": {
+      "id": 17695942826,
+      "sha256": "06bd1fdec2a0ec3e95231b36f9fa7e708ae200cc645699ab77b70fcaabc0ee2f"
+    },
+    "gradle": "assembleMobileRelease",
+    "note": "Signed by CI with the pinned keystore secret; the Discord Social SDK AAR matched its pinned SHA-256."
+  },
+  "local_validation": {
+    "result": "the whole mobile debug suite ran in a cloud container on the merged tree (2428 tests, 0 failures, 4 skipped); the Lite, TV, Quest and Windows sources compile",
+    "commands": [
+      "testMobileDebugUnitTest, whole suite on the merged tree: 2428 tests in 397 classes, 0 failures, 4 skipped",
+      "compileLiteDebugKotlin, compileTvDebugKotlin, compileQuestDebugKotlin (0 errors; a first run sharing one compiler with the test build ran out of memory and was repeated alone)",
+      "desktop testClasses, then its *ketmix* and *automix* tests (0 failures)",
+      "tools/audit_ui_texts.py --check (0 unaccounted)",
+      "tools/test_verify_apk.py (0 failures)"
+    ],
+    "ci_validation": "run 51410573765: phone_only run: mobile release build, mobile release unit tests, UI text audit, mobile lint, APK signature pin, dex register check, rhythm model and Discord bridge packaging passed",
+    "code_review": {
+      "kind": "none independent; the lead read the diffs of the three work streams"
+    },
+    "features_9_2_0": "Ketmix: rotary position table of the packaged rhythm model completed at build time (BeatRope), placement of transitions by simulated outcome (PlanTuner, SoundProfile), quiet starts heard under the ending. Glass: iOS 27 material, held-tab lens, readable labels over any artwork, default intensity .5, tilt off on new installs. Loading: shared HTTP/2 client (Net), saved pages (SavedAnswers), lighter covers, main-thread start work moved (StartWarmup), fewer recompositions"
+  },
+  "server": {
+    "function": "ketvoice-content",
+    "changed_in_this_version": false,
+    "database": "no migration in this version"
+  },
+  "tests": {
+    "mobile": {
+      "jvm": {
+        "tests": "release suite passed in CI in this run; debug suite: 2428 tests, 0 failures, 4 skipped locally, and passed in CI run 51401122221 on the same app sources",
+        "failures": 0,
+        "errors": 0,
+        "skipped": "see tests"
+      },
+      "android_15_emulator_compose": {
+        "status": "not_executed"
+      },
+      "instrumentation": "compiled_not_executed"
+    },
+    "dex_register_check": "tools/check_dex_registers.py ran in CI on the release APK",
+    "apk_checker": "tools/test_verify_apk.py 22 tests"
+  },
+  "lint": {
+    "warnings": "0 errors (lintMobileRelease)",
+    "errors": 0
+  },
+  "apks": [
+    {
+      "name": "Ketvoice-9.2.0.apk",
+      "sha256": "94ae58af441633df3f558aaa85a6e578c595cd7058393ac49193a08462d2141e",
+      "bytes": 108883838,
+      "certificate_sha256": "ae25a19cee8ac781f30de4c933541257fdd46a6ea7fca6f7ab021f68221f37a9",
+      "package": "com.ketvoice.app",
+      "version": "9.2.0",
+      "versionCode": 157,
+      "zip_crc": "passed",
+      "signature": "passed",
+      "alignment_16kb": "passed",
+      "debuggable": false
+    }
+  ],
+  "discord": {
+    "sdk_present_in_ci_build": true,
+    "sdk_sha256_pinned": true,
+    "bridge_and_native_libraries_verified": true,
+    "presence_mode": "unauthenticated_rpc_through_installed_discord_app"
+  },
+  "credential_scan": {
+    "entries": 1714,
+    "findings": 0,
+    "scope": "the release APK",
+    "kind": "credential_patterns",
+    "explicit_private_provider_key_deny_list": false,
+    "note": "run because publish-release requires it; the other manual checks were skipped at the owner's request"
+  },
+  "release_install_smoke": {
+    "mobile": {
+      "installed_and_launched": false,
+      "status": "not_validated"
+    }
+  },
+  "publication_override": {
+    "authorized_by_user": true,
+    "authorized_at": "2026-12-23T19:01:56.635229+00:00",
+    "kind": "standing_authorization",
+    "user_statement": "« J'autorise TOUT devient maintenant une règle. »",
+    "user_statement_date": "2026-11-14",
+    "in_reply_to": "The question whether versions may be published without phone or Quest testing without asking again for each version.",
+    "recorded_in": "AGENTS.md (commit aeeda8e)",
+    "reason": "The owner made publishing validated versions without phone or Quest testing a standing rule.",
+    "scope": "physical device installation and all on-device behaviour of 9.2.0 (phone and tablet APK)"
+  },
+  "not_validated": [
+    "No phone or tablet ran this version: install, start, playback, Ketmix, glass and gestures are untested on hardware",
+    "No listening test of the transitions, and no comparison with Apple Music or any other app; Ketmix figures come from tools/ketmix-bench on 145 held-out pairs of MUSDB18",
+    "Ketmix measures that did not improve: seconds with both basses together, key clashes over 6 s, median of outgoing music left out; octave tempo errors about 19 %",
+    "Glass on a real GPU: its cost was measured with a software renderer; the label under the held lens is estimated at about 3:1",
+    "All speed figures come from a cloud machine and simulated network, not from a phone",
+    "First-time searches, albums and Home loading are not faster",
+    "One order-dependent test (VisualRefreshHostTest.navigationRetainsOutgoingRequestsAndSurvivesRapidBackReversal) failed in one local partial run, on 9.1.2 as well, and passes alone"
+  ],
+  "known_limitations": [
+    "No Wear OS app in this version.",
+    "Seasonal themes use code-drawn decor until the owner's pictures are added.",
+    "Widgets placed with an earlier version other than the 2x2 now-playing one disappear from the home screen and must be added again.",
+    "Romanization does not read Japanese kanji; Hebrew and Arabic show consonants only.",
+    "Streaming voice separation does not cover HLS streams.",
+    "A listener who picked the Liquid Glass icon before 7.6 is moved to the GTA VI icon like everyone else.",
+    "The mobile APK is about 4 MB larger and Lite about 2 MB larger because of the Cast SDK.",
+    "Android Auto's queue screen shows only the current song.",
+    "Switching between Ketvoice and Ketvoice Lite is a manual install of the other APK.",
+    "Ketogether guests hear titles their own sources can play; local files and private titles are shown as unavailable.",
+    "Lecture automatique: which queue titles were added automatically is not kept across a session restore.",
+    "The mobile and Quest APKs are about 18.6 MB larger because they include the rhythm model.",
+    "Launcher icons keep a background: Android fills adaptive icon backgrounds in black.",
+    "The signing certificate is the existing public Android debug identity, not a private production key."
+  ],
+  "canonical_banner_sha256": "ddc0e2c1270027f4b9dd92254374b79727ae9eaf8914e418b52e23c5b39b5966",
+  "owner_request_2026_12_23_9_2_0": {
+    "statement": "« Produit le meilleur automix possible meilleur que celui d'apple music. Fait du vrai liquid glass ios 27. Ameliore les performances. Ameliore la rapidité de chargement etc » ; « fait juste l'app mobile » ; « publie la 9.2.0 dès que tout est prêt » ; « fait uniquement celle de android/tablettes »",
+    "done": "Everything asked was worked on for the phone app only. Whether the mixes are better than Apple Music's was not established: no side-by-side comparison was made"
+  },
+  "editions_not_released": {
+    "quest": "left out at the owner's request; one Quest host test failed in CI run 51401122221 (Look82HostTest.theBackgroundAloneFlowsAndHoldsInThePerformanceMode)",
+    "lite": "left out at the owner's request"
+  }
+}
