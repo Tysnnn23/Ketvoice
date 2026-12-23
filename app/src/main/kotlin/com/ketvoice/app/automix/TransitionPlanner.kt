@@ -11,7 +11,7 @@ import kotlin.math.roundToLong
 internal enum class MixKind {
     /** The titles follow each other as they are (albums in order, repeat, timer). */
     None,
-    /** Only the silence between the two is removed; a last note is never covered. */
+    /** Only the silence between the two is removed; a last note is never covered (r12: a quiet start may be heard under it, see [MixPlan.under]). */
     Trim,
     /** One fades out while the other fades in: what is left when nothing finer can be played. */
     Crossfade,
@@ -832,7 +832,7 @@ internal object MixWords {
         MixKind.Wash -> "dissolution"
         MixKind.Rise -> "montée"
         MixKind.Crossfade -> "fondu enchaîné"
-        MixKind.Trim -> if (plan.onBeat) "enchaîné sur le temps" else "enchaînement sans silence"
+        MixKind.Trim -> if (plan.under && plan.overlapMs >= 1_500L) "fondu enchaîné" else if (plan.onBeat) "enchaîné sur le temps" else "enchaînement sans silence"
         MixKind.None -> "sans mix"
     }
 

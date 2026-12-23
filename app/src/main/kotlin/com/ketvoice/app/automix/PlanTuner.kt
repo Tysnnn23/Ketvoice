@@ -90,7 +90,7 @@ internal object PlanTuner {
         val places = if (a.hardEnding) listOf(view.musicEnd) else listOf(a.fallMs, (a.fallMs + view.musicEnd) / 2).filter { it > view.musicEnd - RING_AT_MOST }
         for (place in places) for (lead in listOfNotNull(band?.let { it - start }, 8_000.0, 6_000.0, 4_000.0, 2_500.0)) {
             if (start + lead > until + 600L) continue
-            if (lead > SOFT_LEAD_MS && pulses(a, b) && view.loudest(start, start + lead.toLong()) > view.pa.body - UNDER_DB - 4f) continue
+            if (lead > SOFT_LEAD_MS && view.loudest(start, start + lead.toLong()) > view.pa.body - UNDER_DB - 4f) continue
             val after = if (beats) a.beatAtOrAfter(place - a.beatMs * .35) else place + 40.0
             val outMs = (after - lead).roundToLong()
             val overlap = max((lead + UNDER_TAIL_MS).roundToLong(), view.musicEnd - outMs)
@@ -98,8 +98,7 @@ internal object PlanTuner {
                 reason = if (lead >= 1_500.0) "quiet start under the ending" else "as the last note rings", onBeat = beats && lead == band?.minus(start), hold = (overlap - UNDER_TAIL_MS).toFloat() / overlap))
         }
     }
-    private fun pulses(a: SegmentAnalysis, b: SegmentAnalysis) = a.hasBeat && b.hasBeat
-    /** Two pulses that do not meet are left together this long at most, unless the second is softer still. */
+    /** Two titles that are not in time are left together this long at most, unless the second is softer still. */
     private const val SOFT_LEAD_MS = 5_000.0
     /** An ending that takes longer than this to die away is crossed, not left to ring. */
     private const val RING_AT_MOST = 6_000L
@@ -302,7 +301,7 @@ internal object PlanTuner {
     /** What makes a change over musical beside its sound: in time, on a phrase, both titles together long enough but not for ever. */
     private fun shape(plan: MixPlan, v: View, both: Float): Float {
         val pulses = v.a.hasBeat && v.b.hasBeat
-        if (plan.kind == MixKind.Trim || plan.kind == MixKind.Echo) return if (plan.under) .5f * (1f - (plan.overlapMs / 3_000f).coerceAtMost(1f)) + (if (pulses) .15f * max(0f, both - 3f) else 0f) else .8f
+        if (plan.kind == MixKind.Trim || plan.kind == MixKind.Echo) return if (plan.under) FOLLOWED * (1f - (plan.overlapMs / 3_000f).coerceAtMost(1f)) + (if (pulses) .15f else .08f) * max(0f, both - 3f) else FOLLOWED
         val phrase = if (plan.onPhrase) -.5f else 0f
         if (plan.kind == MixKind.Beatmatch) {
             val clash = if (plan.clash) .15f * both else 0f
@@ -321,6 +320,8 @@ internal object PlanTuner {
     /** How long before and after a transition its level is looked at. */
     private const val AROUND_MS = 8_000L
     private const val IN_TIME = -2f
+    /** A title that simply follows the other, however well it lands, is no mix. */
+    private const val FOLLOWED = .9f
     private const val LONG_GRID = .8f
     private val LENGTHS = longArrayOf(2_500L, 4_000L, 6_000L, 8_000L, 10_000L, 12_000L)
     private val SWAPS = doubleArrayOf(.5, .25, .75)
