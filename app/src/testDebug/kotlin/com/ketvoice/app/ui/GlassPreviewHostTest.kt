@@ -86,7 +86,7 @@ class GlassPreviewHostTest {
         compose.onNodeWithTag("glass-tint-slider")
             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(.47f)) }
         compose.runOnIdle { assertEquals("not snapped", .47f, AppSettings.glassIntensity.value, 1e-4f) }
-        compose.onNodeWithTag("glass-tint-level").assertTextEquals("Teinté")
+        compose.onNodeWithTag("glass-tint-level").assertTextEquals("Standard")
         assertEquals("saved when released", .47f, reload(), 1e-4f)
         compose.onNodeWithTag("glass-tint-slider")
             .performSemanticsAction(SemanticsActions.SetProgress) { assertTrue(it(0f)) }

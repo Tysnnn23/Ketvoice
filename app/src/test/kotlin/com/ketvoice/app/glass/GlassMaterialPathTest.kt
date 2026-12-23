@@ -88,12 +88,14 @@ class GlassMaterialPathTest {
             assertTrue("the content is sampled as a child shader", "uniform shader content;" in code)
             // The colour split grows only on the outer part of the lens band.
             assertTrue(Regex("split\\s*=\\s*dispersion\\s*\\*\\s*smoothstep\\(0\\.6,\\s*1\\.0,\\s*x\\)").containsMatchIn(code))
-            assertTrue("the performance mode takes one luminance tap", "if (quality > 0.5)" in code)
+            assertTrue("the performance mode takes no diffusion samples", "if (quality > 0.5)" in code)
         }
     }
 
     @Test fun theRainbowStaysFaint() {
         // At most a fraction of a percent of the bend: a rim fringe, not neon.
         assertTrue(com.ketvoice.app.theme.DesignTokens.Glass.DISPERSION * 1.5f <= .01f)
+        // The light no longer drifts between red and blue by more than a pixel or so at the very rim of Liquid 27.
+        assertTrue(Glass27.LENS_REACH_DP * Glass27.DISPERSION <= .5f)
     }
 }

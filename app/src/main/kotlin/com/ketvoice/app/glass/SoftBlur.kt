@@ -50,6 +50,9 @@ internal object SoftBlur {
     /** HWUI turns a RenderEffect blur radius into a Gaussian sigma this way (SkBlurMask::ConvertRadiusToSigma). */
     fun sigma(radiusPx: Float): Float = if (radiusPx <= 0f) 0f else .57735f * radiusPx + .5f
 
+    /** The RenderEffect radius of a Gaussian [sigma]: the inverse of the function above. */
+    fun radius(sigma: Float): Float = if (sigma <= .5f) 0f else (sigma - .5f) / .57735f
+
     /** Whether this Android has no RenderEffect, so the glass and soft images are blurred here. */
     fun needed(api: Int = GlassCompat.api): Boolean = api < Build.VERSION_CODES.S
 

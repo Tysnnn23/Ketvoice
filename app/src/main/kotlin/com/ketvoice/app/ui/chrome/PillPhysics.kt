@@ -107,6 +107,9 @@ internal object TabPill {
     /** Below this lift the lens over the bar's glass is not drawn at all. */
     const val LENS_FROM = .04f
 
+    /** The flat selection on the bar's glass: iOS 27 darkens it, by a twelfth in light, by almost half in dark. */
+    fun wash(dark: Boolean): androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Black.copy(alpha = if (dark) .46f else .085f)
+
     /** How much of the lens shows over the flat pill: it takes over as the pill rises and hands back as it sinks. */
     fun lensAlpha(lift: Float): Float {
         val t = (((if (lift.isFinite()) lift else 0f) - .1f) / .6f).coerceIn(0f, 1f)

@@ -57,7 +57,7 @@ object AppSettings {
     /** How much sung words lift and grow, 0..100 %. */
     val lyricsMotion = mutableStateOf(100)
     /** The reflections of the glass follow the phone's tilt (never on Quest, with reduced motion or in the performance mode). */
-    val glassTilt = mutableStateOf(true)
+    val glassTilt = mutableStateOf(false)
     val downloadsWifiOnly = mutableStateOf(false)
     /** « Playlists téléchargées à jour » (8.4): new titles of a downloaded playlist are announced, to download in a touch. */
     val playlistUpdates = mutableStateOf(true)

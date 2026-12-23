@@ -104,7 +104,7 @@ internal suspend fun freezeBackdrop(source: LayerBackdrop, place: LayoutCoordina
  * allowed ([MovingBackdrops.mayFreeze]); until the copy is ready, and wherever it is not allowed, the live one.
  */
 @Composable
-internal fun FrozenBackdrop(scale: Float = GlassResolution.NORMAL, content: @Composable () -> Unit) {
+internal fun FrozenBackdrop(scale: Float = GlassResolution.STILL, content: @Composable () -> Unit) {
     val live = LocalBackdropLayer.current
     val source = live as? LayerBackdrop
     var still by remember(source) { mutableStateOf<Backdrop?>(null) }

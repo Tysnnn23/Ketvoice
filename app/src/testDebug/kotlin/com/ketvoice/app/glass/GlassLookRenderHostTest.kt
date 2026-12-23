@@ -79,10 +79,13 @@ class GlassLookRenderHostTest {
             val tinted = render("mode-$tag-tinted", dark, GlassClarity.DEFAULT, tinted = true)
             val sheet = render("mode-$tag-sheet", dark, GlassClarity.DEFAULT, role = GlassRole.Sheet)
             if (!dark) {
-                // Over the black stripe: the milk of Teinté shows far more than Clair's, a sheet's more still.
+                // Over the black stripe (which the regular glass of iOS 27 already diffuses): the milk of Teinté shows more than the default's, a sheet's more still.
                 assertTrue("tinted ${luma(tinted.getPixel(x, y))} vs clear ${luma(clear.getPixel(x, y))}",
-                    luma(tinted.getPixel(x, y)) > luma(clear.getPixel(x, y)) + 40f)
-                assertTrue(luma(sheet.getPixel(x, y)) > luma(tinted.getPixel(x, y)))
+                    luma(tinted.getPixel(x, y)) > luma(clear.getPixel(x, y)) + 25f)
+                // At any one intensity a sheet lets less of the page through than the bar does.
+                val tintedSheet = render("mode-$tag-tinted-sheet", dark, GlassClarity.DEFAULT, tinted = true, role = GlassRole.Sheet)
+                assertTrue(luma(sheet.getPixel(x, y)) > luma(clear.getPixel(x, y)) + 10f)
+                assertTrue(luma(tintedSheet.getPixel(x, y)) > luma(tinted.getPixel(x, y)))
             }
             // Body text on the sheet, across the whole panel (stripes, red, yellow, blue): at least 4.5:1.
             val ink = if (dark) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color.Black
@@ -147,18 +150,11 @@ class GlassLookRenderHostTest {
             for (x in (left + panelW * from).toInt() until (left + panelW * to).toInt()) sum += luma(b.getPixel(x, y))
             return sum
         }
-        fun rimLeft(b: Bitmap): Float {
-            var sum = 0f
-            val x = (left + 3f).toInt()
-            for (y in (top + panelH * .3f).toInt() until (top + panelH * .7f).toInt()) sum += luma(b.getPixel(x, y))
-            return sum
-        }
         assertNotEquals("A tilt changes the glass", false, !rest.sameAs(turned))
-        // Turned one way, the light comes more from the top: the top rim brightens against the left one.
-        val restRatio = rimTop(rest, .4f, .6f) / rimLeft(rest)
-        val turnedRatio = rimTop(turned, .4f, .6f) / rimLeft(turned)
-        val backRatio = rimTop(back, .4f, .6f) / rimLeft(back)
-        assertTrue("turned $turnedRatio > rest $restRatio > back $backRatio", turnedRatio > restRatio && restRatio > backRatio)
+        // At rest the light is straight above: the top is lit, the sides are not; turned either way it leaves the top.
+        assertTrue(rimTop(rest, .4f, .6f) > rimTop(turned, .4f, .6f) && rimTop(rest, .4f, .6f) > rimTop(back, .4f, .6f))
+        fun side(b: Bitmap, x: Float) = luma(b.getPixel((left + x).toInt(), (top + panelH / 2).toInt()))
+        assertTrue(side(turned, 3f) > side(rest, 3f))
         // Tipped towards the light, the glint is brighter.
         assertTrue(rimTop(tipped, .1f, .9f) > rimTop(rest, .1f, .9f))
     }
