@@ -137,4 +137,23 @@ class Liquid27Test {
         assertTrue(set.isNotEmpty())
         assertEquals(declared - "content", set)
     }
+
+    /** The selected tab reads at 4.5:1 on its wash at the hardest it gets, whatever the accent, light and dark. */
+    @Test fun theSelectedTabsInkReadsOnItsWash() {
+        val accents = listOf(0xFFFF2D55, 0xFF007AFF, 0xFFFFCC00, 0xFF34C759, 0xFFFFFFFF, 0xFF000000, 0xFFAF52DE)
+        for (accent in accents) for (dark in listOf(false, true)) {
+            val ink = com.ketvoice.app.ui.chrome.TabPill.ink(androidx.compose.ui.graphics.Color(accent), dark)
+            val ground = androidx.compose.ui.graphics.Color(if (dark) 0xFF2B2B2D else 0xFFD4D4D4)
+            assertTrue("$accent dark $dark", com.ketvoice.app.theme.CoverLegibility.contrast(ink, ground) >= 4.5f)
+        }
+    }
+
+    /** A held lens never folds what lies beneath: its reach stays under half its band, whatever the control. */
+    @Test fun aHeldLensNeverFolds() {
+        for (edge in listOf(20f, 72f, 102f, 200f)) for (density in listOf(1f, 3f)) {
+            val lens = ControlLens.held(edge, density)
+            assertTrue(lens.heightPx > 0f && lens.heightPx <= edge * .4f + 1e-3f)
+            assertTrue(lens.amountPx < lens.heightPx / 2f)
+        }
+    }
 }

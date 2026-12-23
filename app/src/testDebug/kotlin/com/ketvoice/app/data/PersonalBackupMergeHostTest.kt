@@ -180,6 +180,16 @@ class PersonalBackupMergeHostTest {
         assertEquals(com.ketvoice.app.glass.GlassClarity.TINTED, AppSettings.glassIntensity.value, 1e-4f)
         SettingsStore.save()
         PersonalBackup.merge(context, backup(mapOf("glassTint" to .5f)))
-        assertEquals(.4f, AppSettings.glassIntensity.value, 1e-4f)
+        // Half way between the default and frosted: .6 since the regular glass sits in the middle of the travel (iOS 27).
+        val glass = com.ketvoice.app.glass.GlassClarity
+        assertEquals((glass.DEFAULT + glass.FROSTED) / 2f, AppSettings.glassIntensity.value, 1e-4f)
+        // The default travels as the value older versions read as their own default; read here it is the middle again.
+        AppSettings.glassIntensity.value = glass.DEFAULT
+        SettingsStore.save()
+        assertEquals(glass.OLD_DEFAULT, (PersonalBackup.collect(context).settings["glassIntensity"] as Number).toFloat(), 0f)
+        SettingsStore.load(context)
+        assertEquals(glass.DEFAULT, AppSettings.glassIntensity.value, 0f)
+        PersonalBackup.merge(context, backup(mapOf("glassIntensity" to .2f)))
+        assertEquals("an old backup's default", glass.DEFAULT, AppSettings.glassIntensity.value, 0f)
     }
 }

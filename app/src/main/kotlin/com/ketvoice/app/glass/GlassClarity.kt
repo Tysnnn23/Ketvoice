@@ -37,8 +37,13 @@ object GlassClarity {
      */
     fun fromStored(position: Float): Float = if (position == OLD_DEFAULT) DEFAULT else sanitize(position)
 
-    /** What is written for a chosen intensity: never exactly [OLD_DEFAULT], which reads back as "not chosen". */
-    fun toStored(position: Float): Float = sanitize(position).let { if (it == OLD_DEFAULT) OLD_DEFAULT + 1e-4f else it }
+    /**
+     * What is written, synced and backed up. The default is written as [OLD_DEFAULT], "not chosen": this version reads it
+     * as the middle, and an older one, on another phone or from a backup, as its own default. A chosen intensity is
+     * therefore never written as exactly that value.
+     */
+    fun toStored(position: Float): Float = sanitize(position).let {
+        if (it == DEFAULT) OLD_DEFAULT else if (it == OLD_DEFAULT) OLD_DEFAULT + 1e-4f else it }
 
     /** The slider's middle holds the thumb a little, so the regular glass is easy to come back to. */
     fun settle(position: Float): Float = sanitize(position).let { if (kotlin.math.abs(it - DEFAULT) < .012f) DEFAULT else it }

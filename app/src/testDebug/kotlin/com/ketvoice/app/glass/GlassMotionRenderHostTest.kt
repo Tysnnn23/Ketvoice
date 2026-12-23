@@ -124,15 +124,33 @@ class GlassMotionRenderHostTest {
         page(true, "covers-dark") { Box(Modifier.align(Alignment.BottomCenter)) { FloatingChrome(false, {}) } }
         compose.mainClock.advanceTimeBy(2000)
         val tab = compose.onNodeWithContentDescription("Accueil")
+        val rest = photograph(null)
+        val barTop = tab.fetchSemanticsNode().boundsInRoot.top
         // A held selection never rests: the frames are asked for one by one.
         compose.mainClock.autoAdvance = false
         tab.performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveBy(Offset(120f, 0f)); moveBy(Offset(60f, 0f)) }
         repeat(30) { compose.mainClock.advanceTimeBy(16) }
-        photograph("held-tab-dark")
+        val held = photograph("held-tab-dark")
+        // The lens rises a little past the bar: there, just over the bar's top edge, it must be drawn over the page.
+        val y = (barTop - 3f).toInt()
+        assertTrue("the lifted selection draws its glass", (0 until held.width).count { x ->
+            val a = rest.getPixel(x, y); val b = held.getPixel(x, y)
+            kotlin.math.abs(android.graphics.Color.green(a) - android.graphics.Color.green(b)) > 12 } > 60)
         compose.onNodeWithTag("tab-pill-lens", useUnmergedTree = true).assertExists()
         tab.performTouchInput { cancel() }
         repeat(4) { compose.mainClock.advanceTimeBy(16) }
         photograph("held-tab-sinking")
+    }
+
+    @Test fun theHeldSelectionInLight() {
+        page(false, "covers-light") { Box(Modifier.align(Alignment.BottomCenter)) { FloatingChrome(false, {}) } }
+        compose.mainClock.advanceTimeBy(2000)
+        val tab = compose.onNodeWithContentDescription("Accueil")
+        compose.mainClock.autoAdvance = false
+        tab.performTouchInput { down(center); moveBy(Offset(60f, 0f)); moveBy(Offset(200f, 0f)); moveBy(Offset(50f, 0f)) }
+        repeat(30) { compose.mainClock.advanceTimeBy(16) }
+        photograph("held-tab-light")
+        tab.performTouchInput { cancel() }
     }
 
     @Test fun heldControlsAndAPulledButton() {

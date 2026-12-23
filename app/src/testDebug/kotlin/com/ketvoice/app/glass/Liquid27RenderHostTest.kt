@@ -149,7 +149,8 @@ class Liquid27RenderHostTest {
     @Test fun onlyBusyContentIsDiffused() {
         fun lines() = page { c ->
             c.drawColor(Color.WHITE)
-            for (x in 0 until w step 8) c.drawRect(x.toFloat(), 0f, x + 4f, h.toFloat(), Paint().apply { color = Color.BLACK })
+            // Bars of 11 px: no whole number of them fits the samples' reach, which would land each time on the same ink.
+            for (x in 0 until w step 22) c.drawRect(x.toFloat(), 0f, x + 11f, h.toFloat(), Paint().apply { color = Color.BLACK })
         }
         fun calm() = page { c -> c.drawPaint(Paint().apply { shader = LinearGradient(0f, 0f, w.toFloat(), 0f, Color.rgb(90, 90, 90), Color.rgb(200, 200, 200), Shader.TileMode.CLAMP) }) }
         fun spread(b: Bitmap): Float { val v = (0 until 64).map { luma(b.getPixel((left + panelW / 2).toInt() + it, midY)) }; return v.max() - v.min() }
