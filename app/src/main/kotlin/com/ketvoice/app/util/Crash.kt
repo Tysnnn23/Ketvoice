@@ -36,6 +36,7 @@ object Crash {
                     }
                 )
             }
+            runCatching { CrashLoop.settle() }
             previous?.uncaughtException(thread, throwable)
         }
     }
@@ -79,15 +80,22 @@ object CrashLoop {
         val unsteady = prefs.getInt(UNSTEADY, 0)
         val newest = Crash.pending(context).mapNotNull { reportTime(it.name) }.maxOrNull()
         if (needsSafeMode(unsteady, newest, prefs.getLong(LAST_START, Long.MAX_VALUE))) return true
-        prefs.edit().putInt(UNSTEADY, unsteady + 1).putLong(LAST_START, now).commit()
+        // 9.3: written to the disk beside the main thread (the first thing each start waited for); a crash waits for it, see settle().
+        val note = prefs.edit().putInt(UNSTEADY, unsteady + 1).putLong(LAST_START, now)
+        writing = Thread({ runCatching { note.commit() } }, "ketvoice-crash-loop").apply { start() }
         return false
     }
 
+    @Volatile private var writing: Thread? = null
+
+    /** The app is ending on an error: this launch is counted before it does. */
+    internal fun settle() { writing?.takeIf { it !== Thread.currentThread() }?.join(2_000) }
+
     /** The app lived long enough: the count starts again. */
     fun steady(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(UNSTEADY, 0).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(UNSTEADY, 0).apply()
     }
 
     /** « Relancer »: a fresh chance for the normal app. */
-    fun reset(context: Context) = steady(context)
+    fun reset(context: Context) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(UNSTEADY, 0).commit() }
 }

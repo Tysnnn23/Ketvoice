@@ -64,7 +64,8 @@ fun ArtistScreen(request: AppUi.ArtistRequest? = AppUi.artistRequest.value) {
         loading = true
         failed = false
         // Disk + memory cache first: a previously opened artist renders at once.
-        val cached = ArtistCache.get(request.id, request.name)
+        // 9.3: older than a day too, while the current page is fetched below.
+        val cached = ArtistCache.last(request.id, request.name)
         if (cached != null) {
             page = cached
             loading = false

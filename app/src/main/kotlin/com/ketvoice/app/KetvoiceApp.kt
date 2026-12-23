@@ -40,12 +40,14 @@ class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configurati
             return
         }
         com.ketvoice.app.data.AppText.init(this)
+        com.ketvoice.app.data.SavedAnswers.init(this)
         // The listener's language is read beside the main thread, before the first screen asks for a text (7.6).
         if (android.os.Build.FINGERPRINT != "robolectric") com.ketvoice.app.data.AppText.warm(this)
         // The settings and the lists the first screen reads are loaded beside the main thread, which would wait for them.
         com.ketvoice.app.util.PrefsWarmup.start(this)
         // (Not in host tests, which set these lists themselves.)
-        if (android.os.Build.FINGERPRINT != "robolectric") com.ketvoice.app.util.StartWarmup.start(this)
+        val host = android.os.Build.FINGERPRINT == "robolectric"
+        if (!host) com.ketvoice.app.util.StartWarmup.start(this)
         // 8.1: the downloads folder too (each title's description, sizes and dates), read once the first screen asks.
         runCatching { com.ketvoice.app.data.Downloader.warm(this) }
         // What the first screen does not need starts after it: a few seconds later in Lite, 1.5 s later elsewhere (6.2.2).
@@ -56,11 +58,11 @@ class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configurati
             if (work !in later || android.os.Build.FINGERPRINT == "robolectric") runCatching(block)
             else android.os.Handler(mainLooper).postDelayed({ runCatching(block) }, delayMs)
         }
-        // The voice separation model (optional download) and the separations already made: file checks only.
-        runCatching { com.ketvoice.app.stems.StemModel.init(this) }
+        // The voice separation model (optional download) and the separations already made: file checks only (StartWarmup's, 9.3).
+        if (host) runCatching { com.ketvoice.app.stems.StemModel.init(this) }
         // Downloaded titles are prepared for Ketmix while the phone charges (waits 20 s, then works on its own thread).
         start(LiteTuning.StartWork.StemLibrary) { com.ketvoice.app.stems.StemLibrary.init(this) }
-        runCatching { com.ketvoice.app.stems.VoiceSeparation.init(this) }
+        if (host) runCatching { com.ketvoice.app.stems.VoiceSeparation.init(this) }
         runCatching { com.ketvoice.app.data.PlaybackJournal.init(this) }
         // Weekly discoveries were removed in 7.4: their background pass and their saved week go with them.
         if (android.os.Build.FINGERPRINT != "robolectric")

@@ -135,7 +135,7 @@ class LoadLatencyHostTest {
     // --- First sound ----------------------------------------------------------------------------------------------
 
     @Test fun aTitlePlayedAgainResolvesItsYouTubeStreamInOneRequest() = runBlocking {
-        FakeNet.reset(::phone)
+        FakeNet.reset(::phone); MusicApi.init(context); FakeNet.calls.clear()
         val song = Track("dz:9000", "Titre 0", "Artiste", "Album 0", durationMs = 200_000)
         var start = System.nanoTime()
         val first = MusicApi.youtubeStream(song)
@@ -145,7 +145,16 @@ class LoadLatencyHostTest {
         val again = MusicApi.youtubeStream(song)
         val againMs = ms(start); val againRequests = FakeNet.calls.size
         report("first sound (YouTube source): stream resolved in $firstMs ms ($firstRequests requests); played again or skipped back: $againMs ms ($againRequests requests)")
-        assertTrue(first != null && again != null)
+        // 9.3: days later, after a new start: neither its search nor the refusal of a client before its sound.
+        fun field(name: String) = MusicApi::class.java.getDeclaredField(name).apply { isAccessible = true }
+        field("lastPlayerClient").set(MusicApi, null)
+        (field("ytSearches").get(MusicApi) as com.ketvoice.app.data.RecentAnswers<*>).clear()
+        FakeNet.calls.clear(); start = System.nanoTime()
+        val later = MusicApi.youtubeStream(song)
+        val laterMs = ms(start)
+        report("first sound (YouTube source): after a new start, a title heard before resolved in $laterMs ms (${FakeNet.count("/search")} searches)")
+        assertTrue(first != null && again != null && later != null)
+        assertEquals("no search again", 0, FakeNet.count("/search")); assertTrue("one round trip: $laterMs ms", laterMs < 650)
         assertEquals("played again: only the player request", 1, againRequests)
     }
 

@@ -2,6 +2,8 @@ package com.ketvoice.app.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -210,44 +212,56 @@ object MusicApi {
     }
 
     suspend fun youtubeStream(track: Track): StreamInfo? = withContext(Dispatchers.IO) {
-        val videoId = track.videoId?.takeIf { track.youtubeCatalogVerified }
-            ?: bestMatch(searchYtMusic("${track.title} ${track.artist}"), track)?.videoId
-            ?: return@withContext null
-        val clients = listOf("IOS" to "20.10.4", "ANDROID_VR" to "1.60.19").sortedBy { if (it.first == lastPlayerClient) 0 else 1 }
-        for ((name, version) in clients) {
-            val payload = JSONObject().put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
-                .put("context", JSONObject().put("client", JSONObject().put("clientName", name)
-                    .put("clientVersion", version).put("hl", "fr").put("gl", "FR"))).toString()
-            val raw = try { CancellableConnection.use({ Net.open("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") }) { c ->
-                c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
-                c.connectTimeout = 6000; c.readTimeout = 8000
-                c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Content-Type", "application/json")
-                c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
-                if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-            } } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null } ?: continue
-            val obj = runCatching { JSONObject(raw) }.getOrNull() ?: continue
-            if (obj.optJSONObject("playabilityStatus")?.optString("status") != "OK") continue
-            val formats = obj.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: continue
-            val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
-                .filter { it.optString("mimeType").startsWith("audio/") && it.optString("url").startsWith("https://") }
-                .maxByOrNull { it.optLong("bitrate") } ?: continue
-            val url = audio.getString("url")
-            lastPlayerClient = name
+        track.videoId?.takeIf { track.youtubeCatalogVerified }?.let { return@withContext playerStream(it) }
+        // 9.3: the video a title was found to be is remembered: heard again, it is not searched again before its sound.
+        val key = "y:" + "${track.id}|${track.title}|${track.artist}".hashCode()
+        val known = matchPrefs?.getString(key, null)?.split('|')?.takeIf { it.size == 2 && System.currentTimeMillis() - (it[0].toLongOrNull() ?: 0) in 0..MATCH_KEPT_MS }?.get(1)
+        known?.let { id -> playerStream(id)?.let { return@withContext it } }
+        val found = bestMatch(searchYtMusic("${track.title} ${track.artist}"), track)?.videoId ?: return@withContext null
+        if (found == known) return@withContext null
+        playerStream(found)?.also { matchPrefs?.edit()?.putString(key, "${System.currentTimeMillis()}|$found")?.apply() }
+    }
 
-            // StreamResolver performs one common, cancellable audio-byte probe.
-            run {
-              val mime = audio.optString("mimeType")
-              val format = when {
-                  mime.contains("opus", true) -> "opus"
-                  mime.contains("mp4", true) || mime.contains("aac", true) -> "aac"
-                  else -> "audio"
-              }
-              val kbps = (audio.optLong("bitrate") / 1000).toInt().coerceAtLeast(0)
-              val quality = if (kbps > 0) "$kbps kbps" else "YouTube Music"
-              return@withContext StreamInfo(url, format, quality, "yt:$videoId:${audio.optInt("itag")}")
-          }
+    private const val MATCH_KEPT_MS = 30L * 24 * 3_600_000
+
+    /**
+     * The sound of [videoId] from the player's clients: the one that answered last alone, then the other. 9.3: when none has
+     * answered yet (the first sound after a start), both are asked together, so that sound never waits for a refusal.
+     */
+    private suspend fun playerStream(videoId: String): StreamInfo? {
+        val clients = listOf("IOS" to "20.10.4", "ANDROID_VR" to "1.60.19").sortedBy { if (it.first == lastPlayerClient) 0 else 1 }
+        if (lastPlayerClient != null) return clients.firstNotNullOfOrNull { (name, version) -> playerStream(videoId, name, version) }
+        return kotlinx.coroutines.flow.channelFlow { clients.forEach { (name, version) -> launch { playerStream(videoId, name, version)?.let { send(it) } } } }.firstOrNull()
+    }
+
+    private suspend fun playerStream(videoId: String, client: String, version: String): StreamInfo? {
+        val payload = JSONObject().put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
+            .put("context", JSONObject().put("client", JSONObject().put("clientName", client)
+                .put("clientVersion", version).put("hl", "fr").put("gl", "FR"))).toString()
+        val raw = try { CancellableConnection.use({ Net.open("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") }) { c ->
+            c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
+            c.connectTimeout = 6000; c.readTimeout = 8000
+            c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Content-Type", "application/json")
+            c.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
+        } } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled } catch (_: Exception) { null } ?: return null
+        val obj = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        if (obj.optJSONObject("playabilityStatus")?.optString("status") != "OK") return null
+        val formats = obj.optJSONObject("streamingData")?.optJSONArray("adaptiveFormats") ?: return null
+        val audio = (0 until formats.length()).mapNotNull { formats.optJSONObject(it) }
+            .filter { it.optString("mimeType").startsWith("audio/") && it.optString("url").startsWith("https://") }
+            .maxByOrNull { it.optLong("bitrate") } ?: return null
+        lastPlayerClient = client
+        // StreamResolver performs one common, cancellable audio-byte probe.
+        val mime = audio.optString("mimeType")
+        val format = when {
+            mime.contains("opus", true) -> "opus"
+            mime.contains("mp4", true) || mime.contains("aac", true) -> "aac"
+            else -> "audio"
         }
-        null
+        val kbps = (audio.optLong("bitrate") / 1000).toInt().coerceAtLeast(0)
+        val quality = if (kbps > 0) "$kbps kbps" else "YouTube Music"
+        return StreamInfo(audio.getString("url"), format, quality, "yt:$videoId:${audio.optInt("itag")}")
     }
 
     /**

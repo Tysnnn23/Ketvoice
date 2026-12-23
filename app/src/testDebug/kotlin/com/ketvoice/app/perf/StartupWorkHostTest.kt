@@ -26,9 +26,18 @@ import java.time.Duration
  * with another on the same machine, never a phone's.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = Application::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-xxhdpi", application = StartupWorkHostTest.Watched::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StartupWorkHostTest {
+    /** Notes the settings files the main thread asks for. */
+    class Watched : Application() {
+        val asked = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+            if (Looper.myLooper() == Looper.getMainLooper()) asked += name
+            return super.getSharedPreferences(name, mode)
+        }
+    }
+
     private val tracks = (1..400).map { Track("start:$it", "Titre $it", "Artiste ${it % 40}", "Album ${it % 60}", durationMs = 200_000,
         coverUrl = "https://covers.invalid/${it % 60}.jpg", addon = "um", addonId = "$it", albumId = "${it % 60}", isrc = "FR$it", artistId = "${it % 40}") }
 
@@ -56,7 +65,7 @@ class StartupWorkHostTest {
     @Test fun whatTheMainThreadDoesBeforeTheFirstFrame() {
         val plain = org.robolectric.RuntimeEnvironment.getApplication()
         shadowOf(plain).declareComponentUnbindable(android.content.ComponentName(plain, com.ketvoice.app.player.PlaybackService::class.java))
-        files(plain)
+        files(plain); (plain as Watched).asked.clear()
         // As on a phone: what the app leaves out on the host (its readings beside the main thread) runs here.
         org.robolectric.util.ReflectionHelpers.setStaticField(android.os.Build::class.java, "FINGERPRINT", "host")
         val app = KetvoiceApp()
@@ -68,18 +77,29 @@ class StartupWorkHostTest {
         val controller = Robolectric.buildActivity(MainActivity::class.java).create()
         val createMs = (System.nanoTime() - started) / 1e6
         controller.start().resume().visible()
+        val asked = plain.asked.toList()
         val frameMs = (System.nanoTime() - started) / 1e6
         repeat(4) { shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(250)) }
         val settledMs = (System.nanoTime() - started) / 1e6
         sampler.stop()
         controller.pause().stop().destroy()
-        val per = settledMs / sampler.samples
         val report = buildString {
-            append("KetvoiceApp.onCreate %.0f ms, to the end of MainActivity.onCreate %.0f ms, first frame %.0f ms, one second of the app %.0f ms\n".format(appMs, createMs, frameMs, settledMs))
-            append("by step:\n"); sampler.step.entries.sortedByDescending { it.value }.take(28).forEach { append("  %6.1f ms %s\n".format(it.value * per, it.key)) }
-            append("by the app's method nearest to the top:\n"); sampler.top.entries.sortedByDescending { it.value }.take(28).forEach { append("  %6.1f ms %s\n".format(it.value * per, it.key)) }
+            append("the app's own work on the main thread, from KetvoiceApp to one second after the first frame %.0f ms (waiting %.0f ms of it), and loading classes, a cost of the host %.0f ms\n"
+                .format(sampler.total - sampler.loading, sampler.waiting, sampler.loading))
+            for (part in listOf("KetvoiceApp.onCreate", "MainActivity.onCreate", "Player.connect")) append("$part %.0f ms\n".format(sampler.step.filterKeys { it.startsWith(part) }.values.sum()))
+            append("on the clock: KetvoiceApp.onCreate %.0f ms, to the end of MainActivity.onCreate %.0f ms, first frame %.0f ms, one second of the app %.0f ms\n".format(appMs, createMs, frameMs, settledMs))
+            append("by step:\n"); sampler.step.entries.sortedByDescending { it.value }.take(40).forEach { append("  %6.1f ms %s\n".format(it.value, it.key)) }
+            append("by the app's method nearest to the top:\n"); sampler.top.entries.sortedByDescending { it.value }.take(40).forEach { append("  %6.1f ms %s\n".format(it.value, it.key)) }
         }
         File("build/perf93").apply { mkdirs() }.resolve("startup.txt").writeText(report)
-        println("perf93 start: " + report.lineSequence().first())
+        println("perf93 start: " + report.lineSequence().take(5).joinToString("; "))
+            // Each settings file the main thread asks for first is one it waits for on the disk: they are read ahead, beside it.
+        val late = asked - com.ketvoice.app.util.PrefsWarmup.NAMES.toSet() - KNOWN
+        org.junit.Assert.assertTrue("settings files the first screen waits for: $late", late.isEmpty())
+    }
+
+    private companion object {
+        /** Asked before any other thread could have read it, or written by the start itself. */
+        val KNOWN = setOf("ketvoice-crash-loop")
     }
 }

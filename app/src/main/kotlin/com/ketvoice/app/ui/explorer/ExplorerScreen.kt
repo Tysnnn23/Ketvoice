@@ -56,9 +56,9 @@ fun ExplorerScreen() {
     var loading by remember { mutableStateOf(true) }
     var attempt by remember { mutableIntStateOf(0) }
     var chart by remember { mutableStateOf<CatalogChart?>(null) }
-    LaunchedEffect(attempt) { loading = true; genres = CatalogRepo.genres(); loading = false }
+    LaunchedEffect(attempt) { loading = true; com.ketvoice.app.data.SavedCatalogue.genres { genres = it; loading = false }; loading = false }
     // The chart loads beside the genres and never blocks them.
-    LaunchedEffect(attempt) { chart = CatalogRepo.chart() }
+    LaunchedEffect(attempt) { com.ketvoice.app.data.SavedCatalogue.chart { chart = it } }
     Column(Modifier.fillMaxSize().pageBackground(theme).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = com.ketvoice.app.ui.common.pageMargin, vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
             com.ketvoice.app.ui.common.PageTitle("Explorer", Modifier.weight(1f).asHeading())

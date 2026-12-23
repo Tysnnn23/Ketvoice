@@ -100,6 +100,7 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        com.ketvoice.app.util.StartWarmup.awaitModels()
         androidx.media3.common.util.Log.setLogger(SafeMedia3Logger)
 
         com.ketvoice.app.data.SettingsStore.load(applicationContext)
