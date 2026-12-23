@@ -40,10 +40,11 @@ import kotlinx.coroutines.flow.first
  *
  * It rides on the press's own spring ([SliderPressState.expansion]), read in the layout and draw phases
  * only: holding and dragging never recompose it frame by frame. Under reduced motion, in the performance
- * mode or without Liquid Glass, no lens forms: the control keeps its simple swell.
+ * mode, without Liquid Glass or without a runtime shader to bend light (Android 11 and 12), no lens forms: the control keeps its simple swell.
  */
 internal object PressLensLook {
-    fun available(): Boolean = AppSettings.liquidGlass.value && !Motion.reduced && !AppSettings.highPerformanceMode.value
+    fun available(): Boolean = AppSettings.liquidGlass.value && !Motion.reduced && !AppSettings.highPerformanceMode.value &&
+        (com.ketvoice.app.glass.GlassLook.cristal || com.ketvoice.app.glass.GlassCompat.api >= 33)
 
     /** The lens grows out of the track: from a little over half its size to its full size, a touch more on the spring's overshoot. */
     fun scale(expansion: Float): Float = .55f + .45f * (if (expansion.isFinite()) expansion.coerceIn(0f, 1.15f) else 0f)

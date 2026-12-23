@@ -158,6 +158,10 @@ class GlassScreensRenderHostTest(private val dark: Boolean) {
         photograph("sheet")
     }
 
+    /** The glass sidebar and the docked mini-player of a large window. */
+    @Test @Config(qualifiers = "w1194dp-h834dp-xlarge-land-xhdpi")
+    fun tablet() { root(); photograph("tablet") }
+
     @Test fun player() { root(); AppUi.showPlayer.value = true; photograph("player") }
 
     @Test fun album() {

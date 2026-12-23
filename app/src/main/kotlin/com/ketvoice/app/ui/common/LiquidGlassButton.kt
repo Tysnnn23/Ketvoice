@@ -127,7 +127,7 @@ internal fun LiquidGlassSwitch(checked: Boolean, onCheckedChange: ((Boolean) -> 
                 val place = Modifier.offset { IntOffset((x - (if (checked) grow.width else 0.dp)).roundToPx(),
                     (2.dp - grow.height / 2).roundToPx()) }.size(thumbWidth + grow.width, thumbHeight + grow.height)
                 val cristal = GlassLook.cristal
-                val glass = cristal || lens > .01f && AppSettings.liquidGlass.value
+                val glass = cristal || lens > .01f && PressLensLook.available()
                 if (glass) GlassPanel(place,
                     RoundedCornerShape(thumbHeight / 2 + grow.height / 2),
                     GlassParams.circle(dark = theme.isDark).copy(blurPx = 2f * (1f - lens),

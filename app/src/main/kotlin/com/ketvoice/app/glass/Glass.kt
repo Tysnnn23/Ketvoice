@@ -16,8 +16,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -416,7 +422,7 @@ private fun GlassPanelBody(
     // Compose par-dessus (sinon double contour artificiel).
     val edge = if (enabled && !agsl) {
         // Liquid 27 fallbacks keep the defined border that replaces the drop shadow.
-        if (liquid27) Modifier.border(.75.dp, liquid27Hairline(params.dark), shape)
+        if (liquid27) Modifier.liquid27Edge(shape, params.dark)
         else Modifier.border(.5.dp, hairline, shape)
     } else Modifier
     // Liquid 27 touch response: observed (never consumed) so every control keeps its gestures.
@@ -518,7 +524,7 @@ private fun GlassPanelBody(
                         drawRect(sheen)
                     }
                 }
-            )
+            ).then(edge)
         ) {
             Box(Modifier.background(Color.Transparent, shape)) { content() }
         }
@@ -575,12 +581,27 @@ private class Liquid27Touch {
     val press = Animatable(0f)
 }
 
-/** Liquid 27 fallback border: lit at the top and the bottom, as the shader's highlights, fainter on the sides. */
-private fun liquid27Hairline(dark: Boolean): Brush = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = if (dark) .34f else .80f),
-    .35f to (if (dark) Color.White.copy(alpha = .08f) else Color.Black.copy(alpha = .10f)),
-    .65f to (if (dark) Color.White.copy(alpha = .08f) else Color.Black.copy(alpha = .10f)),
-    1f to Color.White.copy(alpha = if (dark) .30f else .70f))
+/**
+ * The edge of the Liquid 27 shader where it cannot run (Android 11 and 12, reduced motion, glass off), drawn with two
+ * strokes: the contour, darker than the glass and stronger on its sides, and just inside it the highlight, top and bottom.
+ */
+private fun Modifier.liquid27Edge(shape: Shape, dark: Boolean): Modifier = drawWithCache {
+    val line = .75.dp.toPx()
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val clip = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }
+    val within = shape.createOutline(androidx.compose.ui.geometry.Size((size.width - 2 * line).coerceAtLeast(0f), (size.height - 2 * line).coerceAtLeast(0f)), layoutDirection, this)
+    fun vertical(end: Color, side: Color) = Brush.verticalGradient(0f to end, .3f to side, .7f to side, 1f to end)
+    val contour = if (dark) vertical(Color.Black.copy(alpha = .14f), Color.Black.copy(alpha = .40f))
+        else vertical(Color.Black.copy(alpha = .10f), Color.Black.copy(alpha = .20f))
+    val light = vertical(Color.White.copy(alpha = if (dark) .30f else .75f), Color.White.copy(alpha = if (dark) .05f else .10f))
+    onDrawWithContent {
+        drawContent()
+        clipPath(clip) {
+            drawOutline(outline, contour, style = Stroke(line * 2f))
+            translate(line, line) { drawOutline(within, light, style = Stroke(line * 1.4f)) }
+        }
+    }
+}
 
 /** Persisted values of `AppSettings.glassStyle`. */
 /**

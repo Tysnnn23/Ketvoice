@@ -18,16 +18,16 @@ object GlassTint {
 
     private val LIGHT = floatArrayOf(1f, 1f, 1f)
     private val DARK = floatArrayOf(.24f, .24f, .27f)
-    private val BLACK = floatArrayOf(0f, 0f, 0f)
+    /** iOS 27's dark glass is lighter than the page: its veil is a dark grey, not black. */
+    private val NIGHT = floatArrayOf(.16f, .16f, .175f)
 
     /**
      * Veil of the blurred fallback (below Android 13, performance mode) for the current cover: the
-     * light milk itself, or black tinted as lightly as the dark milk so light labels keep their contrast.
+     * light milk itself, or a night grey tinted as lightly as the dark milk so light labels keep their contrast.
      * Read in draw-phase lambdas only.
      */
     fun veil(dark: Boolean): Color {
-        // Without a cover these are exactly the white and black veils of earlier versions.
-        val m = if (dark) tinted(BLACK, cover.value, true, AppSettings.coverTintedGlass.value, strength.floatValue) else milk(false)
+        val m = if (dark) tinted(NIGHT, cover.value, true, AppSettings.coverTintedGlass.value, strength.floatValue) else milk(false)
         return Color(m[0], m[1], m[2])
     }
 

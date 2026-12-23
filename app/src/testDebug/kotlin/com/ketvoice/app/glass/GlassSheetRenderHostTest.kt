@@ -8,6 +8,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -51,6 +53,7 @@ import java.io.File
 @Config(sdk = [35], qualifiers = "w400dp-h700dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class GlassSheetRenderHostTest(private val page: String, private val dark: Boolean) {
+    private var variant by androidx.compose.runtime.mutableStateOf("")
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     companion object {
@@ -113,7 +116,7 @@ class GlassSheetRenderHostTest(private val page: String, private val dark: Boole
                         } } }
                     }
                 }
-                CompositionLocalProvider(LocalBackdropLayer provides backdrop) {
+                androidx.compose.runtime.key(variant) { CompositionLocalProvider(LocalBackdropLayer provides backdrop) {
                     Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         GlassBackButton {}
                         GlassPanel(Modifier.size(160.dp, 44.dp), RoundedCornerShape(50), GlassParams.navigation(dark)) {
@@ -132,14 +135,12 @@ class GlassSheetRenderHostTest(private val page: String, private val dark: Boole
                         }
                     }
                     Box(Modifier.align(Alignment.BottomCenter)) { FloatingChrome(false, {}) }
-                }
+                } }
             }
         } }
         compose.mainClock.advanceTimeBy(2500)
-        // The listener's slider: its middle, its clear end, frosted, its tinted end.
-        for ((name, level) in listOf("" to GlassClarity.DEFAULT, "-clear" to 0f, "-frosted" to GlassClarity.FROSTED, "-tinted" to 1f)) {
-            AppSettings.glassIntensity.value = level
-            compose.mainClock.advanceTimeBy(600)
+        fun save(name: String) {
+            compose.mainClock.advanceTimeBy(1200)
             compose.waitForIdle()
             val image = photograph()
             val file = File("build/host-ui-preview/glass-sheet/$page-${if (dark) "dark" else "light"}$name.png")
@@ -147,6 +148,20 @@ class GlassSheetRenderHostTest(private val page: String, private val dark: Boole
             file.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
             assertTrue(image.width >= 1200)
         }
+        // The listener's slider: its middle, its clear end, frosted, its tinted end.
+        for ((name, level) in listOf("" to GlassClarity.DEFAULT, "-clear" to 0f, "-frosted" to GlassClarity.FROSTED, "-tinted" to 1f)) {
+            AppSettings.glassIntensity.value = level
+            save(name)
+        }
         AppSettings.glassIntensity.value = GlassClarity.DEFAULT
+        // The other materials: performance mode, high-contrast text, Android 12 (no runtime shader), Android 11 (SoftBlur).
+        val api = GlassCompat.api
+        for (name in listOf("-perf", "-contrast", "-api31", "-api30")) try {
+            AppSettings.highPerformanceMode.value = name == "-perf"
+            HighContrastText.on.value = name == "-contrast"
+            GlassCompat.api = when (name) { "-api31" -> 31; "-api30" -> 30; else -> api }
+            variant = name
+            save(name)
+        } finally { AppSettings.highPerformanceMode.value = false; HighContrastText.on.value = false; GlassCompat.api = api }
     }
 }
