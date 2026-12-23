@@ -103,9 +103,9 @@ fun PlaylistScreen() {
     var order by com.ketvoice.app.ui.common.rememberListOrder("playlist:" + AppUi.playlistId.value.orEmpty(), PlaylistOrder.default)
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val player by Player.state.collectAsState()
+    val playingId by remember { Player.state.pick { it.current?.id } }.collectPick()
     val list = rememberLazyListState()
-    val collapse by remember { derivedStateOf {
+    val collapse = remember { derivedStateOf {
         val hero = list.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "playlist-hero" }
         if (hero == null) if (list.firstVisibleItemIndex > 0) 1f else 0f
         else ((-hero.offset).toFloat() / (hero.size * .75f).coerceAtLeast(1f)).coerceIn(0f, 1f)
@@ -220,7 +220,7 @@ fun PlaylistScreen() {
                             }
                         },
                         onRemove = { action { PlaylistStore.remove(playlist.id, entry.id) } },
-                        active = entry.track?.id == player.current?.id)
+                        active = entry.track != null && entry.track.id == playingId)
                 }
                 item(key = "playlist-footer", contentType = "playlist-footer") {
                     Text(PlaylistPage.footer(playlist.entries.size, totalMs).joinToString(", ") { AppText.t(it) }, localize = false,
@@ -268,32 +268,56 @@ fun PlaylistScreen() {
             }
         }
     }
+    PlaylistBar(playlist, { collapse.value }, editing, { if (editing) editing = false else AppUi.closeOverlay() }, { editing = false }) {
+        // The sheet is drawn by AppRoot (over the floating chrome); this page only posts the request and its actions.
+        val target = playlist ?: return@PlaylistBar
+        AppUi.playlistMenu.value = AppUi.PlaylistMenuRequest(
+            playlist = target,
+            onRename = { name = target.name; rename = true },
+            onExportJson = { action { PlaylistExchange.exportJson(context, target) } },
+            onExportM3u = { action { PlaylistExchange.exportM3u(context, target) } },
+            onDelete = { deleting = true },
+            onShare = { shareFromMenu(target) },
+            onMembers = { SharedUi.members.value = target.id },
+            onTogglePublic = { publicFromMenu(target, context) },
+            onReorder = if (target.entries.size > 1 && !busy) ({ editing = true }) else null
+        )
+    }
+    }
+}
+
+/**
+ * The playlist page's floating bar. On its own (9.2), and [collapse] read while drawing: before, each frame of the
+ * header's scroll composed the whole page again, its list of titles included.
+ */
+@Composable
+private fun BoxWithConstraintsScope.PlaylistBar(playlist: LocalPlaylist?, collapse: () -> Float, editing: Boolean, onBack: () -> Unit,
+                                               onDone: () -> Unit, onMenu: () -> Unit) {
+    val th = LocalTheme.current
+    val context = LocalContext.current
+    val shown by remember(collapse) { derivedStateOf { collapse() > .01f } }
+    val half by remember(collapse) { derivedStateOf { collapse() >= .5f } }
+    val started by remember(collapse) { derivedStateOf { collapse() > 0f } }
     // The bar floats over the page: back, the playlist's name once the header has gone, its actions.
     // The page's edge fades under the bar once the header has gone (iOS's scroll edge), so the name stays readable.
-    if (collapse > .01f) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { alpha = collapse }
+    if (shown) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().graphicsLayer { alpha = collapse() }
         .background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to th.background, .7f to th.background.copy(alpha = .9f),
             1f to th.background.copy(alpha = 0f))).statusBarsPadding().height(80.dp))
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        GlassBackButton { if (editing) editing = false else AppUi.closeOverlay() }
+        GlassBackButton(onBack)
         // The name settles beside the back button as the header leaves: it keeps the room the buttons leave.
-        Box(Modifier.weight(1f).padding(start = 4.dp).graphicsLayer { alpha = collapse }
-            .then(if (collapse < .5f) Modifier.clearAndSetSemantics {} else Modifier).testTag("playlist-collapsed-title")) {
-            if (collapse > .01f) Text(playlist?.name.orEmpty(), localize = false, color = th.onBackground, style = Ket27.Type.headline,
+        Box(Modifier.weight(1f).padding(start = 4.dp).graphicsLayer { alpha = collapse() }
+            .then(if (!half) Modifier.clearAndSetSemantics {} else Modifier).testTag("playlist-collapsed-title")) {
+            if (shown) Text(playlist?.name.orEmpty(), localize = false, color = th.onBackground, style = Ket27.Type.headline,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.asHeading())
         }
         val quickTracks = playlist?.entries?.mapNotNull { it.track }.orEmpty()
-        if (editing) LiquidGlassButton({ editing = false }, Modifier.height(48.dp).widthIn(min = 48.dp).testTag("playlist-reorder-done"),
+        if (editing) LiquidGlassButton(onDone, Modifier.height(48.dp).widthIn(min = 48.dp).testTag("playlist-reorder-done"),
             shape = RoundedCornerShape(24.dp)) {
             Text("Terminer", color = th.accent, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 18.dp))
-        } else if (quickTracks.isNotEmpty() && collapse > 0f) {
-            Box(Modifier.graphicsLayer { alpha = collapse }
-                .then(if (collapse < .98f) Modifier.clearAndSetSemantics {} else Modifier)) {
-                LiquidGlassButton({ Player.setShuffle(false); Player.playQueue(quickTracks) }, Modifier.size(DesignTokens.Space.touch),
-                    enabled = collapse >= .98f) {
-                    Icon(KetIcons.Play, "Écouter", tint = th.accent, modifier = Modifier.size(22.dp))
-                }
-            }
+        } else if (quickTracks.isNotEmpty() && started) {
+            CollapsedPlayButton(collapse, { Player.setShuffle(false); Player.playQueue(quickTracks) }, th.accent, DesignTokens.Space.touch, 22.dp, "Écouter")
         }
         LiquidGlassButton(onClick = {
             playlist?.let { target ->
@@ -302,24 +326,9 @@ fun PlaylistScreen() {
         }, modifier = Modifier.size(DesignTokens.Space.touch), enabled = playlist != null) {
             Icon(Icons.Filled.Share, "Partager la playlist", tint = th.onBackground, modifier = Modifier.size(20.dp))
         }
-        LiquidGlassButton(onClick = {
-            // The sheet is drawn by AppRoot (over the floating chrome); this page only posts the request and its actions.
-            val target = playlist ?: return@LiquidGlassButton
-            AppUi.playlistMenu.value = AppUi.PlaylistMenuRequest(
-                playlist = target,
-                onRename = { name = target.name; rename = true },
-                onExportJson = { action { PlaylistExchange.exportJson(context, target) } },
-                onExportM3u = { action { PlaylistExchange.exportM3u(context, target) } },
-                onDelete = { deleting = true },
-                onShare = { shareFromMenu(target) },
-                onMembers = { SharedUi.members.value = target.id },
-                onTogglePublic = { publicFromMenu(target, context) },
-                onReorder = if (target.entries.size > 1 && !busy) ({ editing = true }) else null
-            )
-        }, modifier = Modifier.size(DesignTokens.Space.touch), enabled = playlist != null) {
+        LiquidGlassButton(onClick = onMenu, modifier = Modifier.size(DesignTokens.Space.touch), enabled = playlist != null) {
             Icon(Icons.Filled.MoreHoriz, "Actions de la playlist", tint = th.onBackground, modifier = Modifier.size(22.dp))
         }
-    }
     }
 }
 

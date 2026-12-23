@@ -53,7 +53,8 @@ def verify(path, build_tools, version, version_code, quest=False, certificate=CE
         raise ValueError('Expected one installable .apk file')
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()
-        required = {'AndroidManifest.xml', 'classes.dex', 'resources.arsc'}
+        # The profile that has ART compile the start and the scrolling ahead of time (without it the app is slow for days).
+        required = {'AndroidManifest.xml', 'classes.dex', 'resources.arsc', 'assets/dexopt/baseline.prof'}
         if not required <= set(names):
             raise ValueError('Missing APK entries')
         if archive.testzip() is not None:

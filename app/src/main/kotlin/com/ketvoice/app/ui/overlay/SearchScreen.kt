@@ -147,6 +147,9 @@ fun SearchScreen() {
         // Results of the previous query stay on screen until the new ones arrive: typing
         // no longer blanks the page at every letter. Another scope starts from nothing.
         if (segment != shownSegment) { clear(); shownSegment = segment }
+        // 9.2: a query searched before shows what it found then, at once; the services' answers take its place together.
+        val saved = if (segment == 0 && dismissed.isEmpty()) com.ketvoice.app.data.SavedSearch.read(q) else null
+        if (saved != null) { results = saved.tracks; allResults = saved.tracks; artists = saved.artists; albums = saved.albums; playlists = emptyList() }
         delay(220)
         val askedAt = com.ketvoice.app.util.Diagnostics.now()
         val smart = if (segment == 1) null else com.ketvoice.app.ui.smartlib.SmartSearch.understand(q, dismissed)
@@ -170,6 +173,7 @@ fun SearchScreen() {
             albums = emptyList()
         } else {
             var gotTracks = false
+            var allFound = emptyList<Track>()
             coroutineScope {
                 val searches = mutableListOf<suspend () -> List<Track>>()
                 // A request ("rap français calme") asks the catalogue for its words, then filters what comes back.
@@ -189,9 +193,11 @@ fun SearchScreen() {
                         if (!gotTracks) com.ketvoice.app.util.Diagnostics.load("search", askedAt)
                         gotTracks = true
                         val tracks = com.ketvoice.app.data.SearchRank.rank(q, found, taste)
+                        if (saved != null) { allFound = tracks; return@collectProgressively }
                         results = smart?.let { com.ketvoice.app.ui.smartlib.SmartSearch.refineNow(tracks, it) } ?: tracks
                         allResults = tracks
                     }
+                    if (saved != null && allFound != allResults && !com.ketvoice.app.data.SavedSearch.poorer(allFound, saved)) { allResults = allFound; results = allFound }
                     if (smart != null && allResults.isNotEmpty()) results = com.ketvoice.app.ui.smartlib.SmartSearch.refine(allResults, smart)
                 }
                 if (segment == 0) {
@@ -199,11 +205,13 @@ fun SearchScreen() {
                         artists = try { com.ketvoice.app.data.SearchRank.artistsFirst(q, YouTubeCatalog.searchArtists(q)) { it.name } }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { emptyList() /* Tracks remain available. */ }
+                        if (artists.isEmpty() && saved != null) artists = saved.artists
                     }
                     launch {
                         albums = try { com.ketvoice.app.data.CatalogRepo.searchAlbums(q) }
                             catch (cancelled: CancellationException) { throw cancelled }
                             catch (_: Exception) { emptyList() }
+                        if (albums.isEmpty() && saved != null) albums = saved.albums
                     }
                 } else {
                     artists = emptyList()
@@ -211,7 +219,8 @@ fun SearchScreen() {
                 }
             }
             // Nothing came back for this query: the previous titles must not stay.
-            if (!gotTracks) { results = emptyList(); allResults = emptyList() }
+            if (!gotTracks && saved == null) { results = emptyList(); allResults = emptyList() }
+            else if (gotTracks && segment == 0 && smart == null) com.ketvoice.app.data.SavedSearch.write(q, com.ketvoice.app.data.SavedSearch(results, artists, albums))
         }
         loading = false
     }

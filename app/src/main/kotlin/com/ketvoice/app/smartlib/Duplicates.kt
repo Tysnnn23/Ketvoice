@@ -39,7 +39,13 @@ object Duplicates {
     fun versionOf(title: String): List<String> = markers.filter { it.second.containsMatchIn(title) }.map { it.first }.distinct().sorted()
 
     /** A title without its version, guests and video words: "Song (feat. X) [Official Video] - Live" → "song". */
-    fun baseTitle(title: String): String {
+    fun baseTitle(title: String): String = titles.get(title) { plainTitle(title) }
+
+    // 9.2: some twenty patterns per title, asked again for the whole library each time a list changed.
+    private val titles = com.ketvoice.app.data.Memo(4_096)
+    private val artists = com.ketvoice.app.data.Memo(2_048)
+
+    private fun plainTitle(title: String): String {
         var text = title.replace(noise, " ").replace(featuring, " ")
         text = text.replace(Regex("[(\\[][^)\\]]*[)\\]]"), " ")
         val dash = Regex("\\s[-–—]\\s(.*)$").find(text)
@@ -50,7 +56,9 @@ object Duplicates {
     }
 
     /** The first credited artist, without channel suffixes: "Artist - Topic", "ArtistVEVO". */
-    fun baseArtist(artist: String): String {
+    fun baseArtist(artist: String): String = artists.get(artist) { plainArtist(artist) }
+
+    private fun plainArtist(artist: String): String {
         val first = artist.split(Regex(",|&|\\bfeat\\.?\\b|\\bft\\.?\\b|\\bx\\b| et | and ", RegexOption.IGNORE_CASE)).first()
         return SmartText.words(first.replace(Regex("\\s*-\\s*topic$", RegexOption.IGNORE_CASE), "")
             .replace(Regex("vevo$", RegexOption.IGNORE_CASE), "").replace(Regex("\\s+official$", RegexOption.IGNORE_CASE), ""))

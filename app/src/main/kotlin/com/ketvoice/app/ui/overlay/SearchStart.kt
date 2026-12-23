@@ -65,7 +65,7 @@ internal fun SearchStart(modifier: Modifier = Modifier, columnsWide: Boolean = f
     val history by ListeningHistory.tracks.collectAsState()
     val recent = remember(history) { SearchStartModel.recent(history) }
     var loaded by remember { mutableStateOf(genres ?: emptyList()) }
-    if (genres == null) LaunchedEffect(Unit) { loaded = runCatching { CatalogRepo.genres() }.getOrDefault(emptyList()) }
+    if (genres == null) LaunchedEffect(Unit) { com.ketvoice.app.data.SavedCatalogue.genres { loaded = it } }
     Column(modifier.fillMaxWidth().testTag("search-start")) {
         if (recent.isNotEmpty()) {
             com.ketvoice.app.ui.common.SectionHeader("Écoutés récemment", Modifier.padding(horizontal = 20.dp, vertical = 6.dp))

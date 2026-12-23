@@ -2,7 +2,6 @@ package com.ketvoice.app.account
 
 import com.ketvoice.app.data.KetvoiceApi
 import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.IOException
@@ -17,10 +16,10 @@ internal object SupabaseHttp {
     const val ROOT = "https://xodklrunqlzyeiqtovgx.supabase.co"
     private const val MAX_RESPONSE = 8L * 1024 * 1024
 
-    private val client by lazy {
-        OkHttpClient.Builder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
+    /** Over the connection the catalogue and the publications already hold to this server (9.2). */
+    private val client get() =
+        com.ketvoice.app.data.Net.client.newBuilder().connectTimeout(12, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS).followRedirects(false).followSslRedirects(false).build()
-    }
 
     class Response(val status: Int, val bytes: ByteArray, val serverTimeMs: Long) {
         val text: String get() = String(bytes, Charsets.UTF_8)

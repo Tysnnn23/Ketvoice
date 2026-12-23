@@ -7,6 +7,22 @@
 
 ---
 
+# Ketvoice 9.2.0
+
+![Ketvoice](ketvoice-banner.png)
+
+**versionCode 157** — Ketmix places its transitions by foreseeing how they will sound and runs a complete rhythm model, the glass follows what is behind it, and pages, covers and the start are faster. Phone, Lite and Quest only.
+
+- Rhythm model (`automix/BeatRope.kt`, `app/build.gradle.kts` `BeatModelAsset`): the published `ketmix-beat-v1` file has rows 300–499 of its rotary position table empty; the build completes the packaged copy, a downloaded copy is completed in memory, the published file and its digest are unchanged. Readings carry `bm` = 2; older ones are read again once. The network runs only where a mix is played (6 runs a title instead of 12). `BeatRopeTest`.
+- Placement (`automix/PlanTuner.kt`, `SoundProfile.kt`, `MixPlan.under`, `Endings.ended`): level and likely-voice profile every half second, stored with the analysis; a few hundred neighbours of the plan weighed through the decks' own curves, off the main thread; a quiet start is heard under the ending; a pickup lands on its beat in a loop blend. Automatic style only. Measured with `tools/ketmix-bench` on 145 held-out pairs of MUSDB18 (lyrics unknown / known): over 1 s of near silence 41 → 14.5 % / 44 → 18 %, median dip 6.9 → 3.2 LU / 7.0 → 3.2 LU, blends in time 0.7 → 11 % / 4.1 → 9.7 %; seconds with both basses, key clashes and the median of outgoing music left out rose. `PlanTunerTest`, `KetmixCorpusBenchTest` (only with its corpus).
+- Glass (`glass/Liquid27Shader.kt`, `Glass.kt`, `GlassClarity.kt`, `GlassPull.kt`, `GlassResolution.kt`, `ui/chrome/Chrome.kt`): inward lens on a 12 dp band, diffusion that follows the content, contour and vertical light, lighter dark glass; the held tab's lens is drawn again; solid white thumbs at rest; opaque bar with a hairline when a page's title goes up; contour and highlight on Android 11 and 12. Worst contrast of the selected tab's label 1.0 → 4.5. Default intensity .5 (stored as .2, "not chosen"), tilt off on new installs.
+- Network and saved pages (`data/Net.kt`, `NetWatch.kt`, `SavedAnswers.kt`, `CoverSizes.kt`): one HTTP/2 connection per server, renewed after 2 min of rest or a network change, secrets dropped on a redirection to another host; pages kept 30 days, 240 files, 12 MB. 20 covers 859 → 437 ms and 3.0 → 0.85 MB; album opened again after a restart ~404 → 2–9 ms (simulated 4G).
+- Start and scrolling (`util/PrefsWarmup.kt` `StartWarmup`, `KetvoiceApp.kt`, `ui/common/FlowPick.kt`, `CollectionHero.kt`): main-thread work to one second after the first frame 2102 → 1489 ms on the test machine; a title starting 972 → 312 composable runs; scrolling a playlist of 300 titles 7153 → 3011. `NetHostTest`, `SavedAnswersHostTest`, `StartupWorkHostTest`, `PageScrollHostTest`.
+
+Full notes: [9.2.0](docs/releases/v9.2.0.md).
+
+---
+
 # Ketvoice 9.1.2
 
 ![Ketvoice](ketvoice-banner.png)

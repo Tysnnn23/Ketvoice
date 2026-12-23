@@ -19,6 +19,10 @@ object ArtistCache {
     private const val PAGE_TTL = 24 * 60 * 60_000L
     private const val MISS_TTL = 5 * 60_000L
     private const val MAX_ENTRIES = 300
+    /** Kept that long after its day, for [last]. */
+    private const val STALE_MS = 30 * 24 * 60 * 60_000L
+    /** What the disk keeps: read whole at the first artist opened (300 pages were several megabytes to parse). */
+    private const val MAX_SAVED = 80
 
     private data class PageEntry(val page: ArtistPage?, val expires: Long)
     private val memory = object : LinkedHashMap<String, PageEntry>(64, .75f, true) {
@@ -26,7 +30,7 @@ object ArtistCache {
     }
     private val lock = Mutex()
     private var file: File? = null
-    private var loaded = false
+    @Volatile private var loaded = false
 
     fun init(context: Context) {
         if (file != null) return
@@ -39,11 +43,18 @@ object ArtistCache {
     }
 
     /** Returns a cached page and warms the memory map at the same time. */
-    suspend fun get(id: String?, name: String): ArtistPage? = lock.withLock {
-        load()
-        val entry = memory[key(id, name)] ?: return@withLock null
-        if (entry.expires <= System.currentTimeMillis()) { memory.remove(key(id, name)); return@withLock null }
-        entry.page
+    suspend fun get(id: String?, name: String): ArtistPage? = opened {
+        val entry = memory[key(id, name)] ?: return@opened null
+        entry.page?.takeIf { entry.expires > System.currentTimeMillis() }
+    }
+
+    /** The page as it was last seen, up to a month old: shown while the current one is asked (9.2). */
+    suspend fun last(id: String?, name: String): ArtistPage? = opened { memory[key(id, name)]?.page }
+
+    /** The file is read beside the caller (9.2: the first artist opened had the main thread parse it all). */
+    private suspend fun <T> opened(block: () -> T): T {
+        if (!loaded) withContext(Dispatchers.IO) { lock.withLock { load() } }
+        return lock.withLock { block() }
     }
 
     suspend fun put(id: String?, name: String, page: ArtistPage?) = lock.withLock {
@@ -148,7 +159,10 @@ object ArtistCache {
 
     private fun load() {
         if (loaded) return
-        loaded = true
+        try { read() } finally { loaded = true }
+    }
+
+    private fun read() {
         val target = file ?: return
         runCatching {
             if (!target.isFile || target.length() > 8 * 1024 * 1024) return@runCatching
@@ -157,7 +171,7 @@ object ArtistCache {
             root.keys().forEach { key ->
                 root.optJSONObject(key)?.let { entry ->
                     val expires = entry.optLong("expires")
-                    if (expires > now) entry.optJSONObject("page")?.let {
+                    if (expires > now - STALE_MS) entry.optJSONObject("page")?.let {
                         memory[key] = PageEntry(decode(it), expires)
                     }
                 }
@@ -170,8 +184,8 @@ object ArtistCache {
         runCatching {
             val now = System.currentTimeMillis()
             val root = JSONObject()
-            memory.entries.toList().takeLast(MAX_ENTRIES).forEach { (key, entry) ->
-                if (entry.expires <= now) return@forEach
+            memory.entries.toList().takeLast(MAX_SAVED).forEach { (key, entry) ->
+                if (entry.expires <= (if (entry.page == null) now else now - STALE_MS)) return@forEach
                 root.put(key, JSONObject().put("expires", entry.expires).put("page", encode(entry.page)))
             }
             val atomic = android.util.AtomicFile(target)

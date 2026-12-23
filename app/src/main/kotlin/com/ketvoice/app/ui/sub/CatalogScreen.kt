@@ -50,6 +50,8 @@ import com.ketvoice.app.ui.common.gradientFor
 import com.ketvoice.app.ui.common.TrackTitle
 import com.ketvoice.app.ui.common.EmptyState
 import com.ketvoice.app.ui.common.openTrackSearch
+import com.ketvoice.app.ui.common.collectPick
+import com.ketvoice.app.ui.common.pick
 
 @Composable
 fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
@@ -59,22 +61,29 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
     val known by ListeningHistory.knownTracks.collectAsState()
     val downloads by Downloader.items.collectAsState()
     val art by ArtworkRepo.covers.collectAsState()
-    val player by Player.state.collectAsState()
+    // Only what the page shows of the player (9.2): buffering, quality and sources change several times as a title starts.
+    val playingId by remember { Player.state.pick { it.current?.id } }.collectPick()
+    val isPlaying by remember { Player.state.pick { it.isPlaying } }.collectPick()
     // 7.5 motion75: an album fetched a moment ago (or ahead from its tile) opens with its titles at once.
     var page by remember(request) { mutableStateOf(if (request.kind == "album") CatalogPageCache.get(request) else null) }
     var loading by remember(request) { mutableStateOf(page == null && request.kind in listOf("album", "genre", "mix")) }
     var attempt by remember { mutableIntStateOf(0) }
     LaunchedEffect(request, attempt) {
+        if (request.kind == "album" && attempt == 0) page?.let { com.ketvoice.app.data.SavedAnswers.keep(com.ketvoice.app.data.SavedAnswers.page(request), it) }
         if (request.kind in listOf("album", "genre", "mix") && !(attempt == 0 && page != null)) {
             loading = true
             val askedAt = com.ketvoice.app.util.Diagnostics.now()
             try {
-                page = if (request.kind == "mix") {
+                if (request.kind == "mix") {
                     // A personal mix: built from the listening history, completed by the catalogue.
-                    PersonalMixes.tracks(request.id)?.let { CatalogPage(request.title, "", it.firstOrNull()?.coverUrl, it) }
-                } else if (request.kind == "album" && request.id.startsWith("MPRE")) {
-                    YouTubeCatalog.album(request.id)
-                } else CatalogRepo.page(request)
+                    page = PersonalMixes.tracks(request.id)?.let { CatalogPage(request.title, "", it.firstOrNull()?.coverUrl, it) }
+                } else {
+                    // 9.2: the page as it was last seen, at once; the catalogue is asked again behind it.
+                    val shown = com.ketvoice.app.data.SavedAnswers.latest<CatalogPage>(com.ketvoice.app.data.SavedAnswers.page(request), { it.tracks.isNotEmpty() },
+                        ask = { if (request.kind == "album" && request.id.startsWith("MPRE")) YouTubeCatalog.album(request.id) else CatalogRepo.page(request) },
+                        show = { page = it; loading = false })
+                    if (!shown) page = null
+                }
                 if (request.kind == "album") page?.let { CatalogPageCache.put(request, it) }
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -182,9 +191,9 @@ fun CatalogScreen(request: CatalogRequest? = AppUi.catalogRequest.value) {
                 }, modifier = Modifier.padding(horizontal = 10.dp).testTag("mix-save"))
             }
             itemsIndexed(tracks, key = { i, t -> "${t.id}:$i" }) { index, track ->
-                val active = player.current?.id == track.id
+                val active = playingId == track.id
                 SwipeTrackActions(track) {
-                    com.ketvoice.app.ui.common.TrackRow(track, com.ketvoice.app.data.MediaOverrides.cover(track, art["t:${track.id}"] ?: track.coverUrl), active, player.isPlaying,
+                    com.ketvoice.app.ui.common.TrackRow(track, com.ketvoice.app.data.MediaOverrides.cover(track, art["t:${track.id}"] ?: track.coverUrl), active, isPlaying,
                         { Player.playQueue(tracks, index) })
                 }
             }

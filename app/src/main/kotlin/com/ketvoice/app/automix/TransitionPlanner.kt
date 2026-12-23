@@ -11,7 +11,7 @@ import kotlin.math.roundToLong
 internal enum class MixKind {
     /** The titles follow each other as they are (albums in order, repeat, timer). */
     None,
-    /** Only the silence between the two is removed; a last note is never covered (r12: a quiet start may be heard under it, see [MixPlan.under]). */
+    /** Only the silence between the two is removed; a last note is never covered (9.2: a quiet start may be heard under it, see [MixPlan.under]). */
     Trim,
     /** One fades out while the other fades in: what is left when nothing finer can be played. */
     Crossfade,
@@ -218,7 +218,7 @@ internal data class MixPlan(
     val glide: TempoGlide? = null
 ) {
     val mixes: Boolean get() = kind != MixKind.None
-    /** r12: a [MixKind.Trim] whose next title starts under the last bars of the outgoing one: its quiet start, [hold] of the overlap, then its band after the last note. */
+    /** 9.2: a [MixKind.Trim] whose next title starts under the last bars of the outgoing one: its quiet start, [hold] of the overlap, then its band after the last note. */
     val under: Boolean get() = kind == MixKind.Trim && hold > 0f
     /** Position in the incoming title once the outgoing one is gone. */
     val inEndMs: Long get() = inMs + (overlapMs * rate).roundToLong()
@@ -264,7 +264,7 @@ internal object TransitionPlanner {
         return if (listener) honour(auto, out, incoming, context, settings) else auto
     }
 
-    /** r12: the automatic style's plan at the best place [PlanTuner] foresees for it; albums, repeat and picked styles stay as they are. */
+    /** 9.2: the automatic style's plan at the best place [PlanTuner] foresees for it; albums, repeat and picked styles stay as they are. */
     private fun placed(auto: MixPlan, out: MixFacts, incoming: MixFacts, context: MixContext, settings: MixSettings): MixPlan {
         val a = out.analysis; val b = incoming.analysis
         if (!auto.mixes || a?.profile == null || b?.profile == null || settings.style != MixStyle.Auto || settings.skippableOutroMs <= 0L) return auto

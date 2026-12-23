@@ -47,8 +47,8 @@ private fun rememberDownloadState(trackId: String): Pair<State<Boolean>, State<B
         Downloader.busy.map { trackId in it }.distinctUntilChanged() to (trackId in Downloader.busy.value)
     }
     val (savedFlow, savedNow) = remember(trackId) {
-        Downloader.items.map { list -> list.any { it.track.id == trackId } }.distinctUntilChanged() to
-            Downloader.items.value.any { it.track.id == trackId }
+        Downloader.items.map { trackId in Downloader.byId(it) }.distinctUntilChanged() to
+            (Downloader.itemFor(trackId) != null)
     }
     return activeFlow.collectAsState(activeNow) to savedFlow.collectAsState(savedNow)
 }

@@ -20,18 +20,37 @@ class SecureSessionStore(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).build())
         }.generateKey()
     }
-    fun put(name: String, value: String) {
+    fun put(name: String, value: String) = synchronized(lock) {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply { init(Cipher.ENCRYPT_MODE, key()) }
         val encoded = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + ":" +
             Base64.encodeToString(cipher.doFinal(value.toByteArray()), Base64.NO_WRAP)
         prefs.edit().putString(name, encoded).apply()
+        opened[name] = encoded to value
     }
-    fun get(name: String): String? = runCatching {
-        val parts = prefs.getString(name, null)?.split(':') ?: return null
+    fun get(name: String): String? = synchronized(lock) {
+        val encoded = prefs.getString(name, null) ?: return null
+        opened[name]?.takeIf { it.first == encoded }?.let { return it.second }
+        open(encoded)?.also { opened[name] = encoded to it }
+    }
+
+    private fun open(encoded: String): String? = runCatching {
+        val parts = encoded.split(':')
         val cipher = Cipher.getInstance("AES/GCM/NoPadding").apply {
             init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)))
         }
         String(cipher.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)))
     }.getOrNull()
-    fun remove(name: String) { prefs.edit().remove(name).apply() }
+    fun remove(name: String) = synchronized(lock) { opened.remove(name); prefs.edit().remove(name).apply() }
+
+    companion object {
+        /**
+         * 9.2: a session opened once is not asked of the keystore again (its keys live in another process: each opening
+         * made the start wait). The sessions hold these values in memory while they are signed in anyway.
+         */
+        private val opened = HashMap<String, Pair<String, String>>()
+        private val lock = Any()
+
+        /** The sessions the start asks for, opened beside the main thread. */
+        fun warm(context: Context) { SecureSessionStore(context).run { listOf("account-session", "youtube-cookie", "publisher-refresh").forEach(::get) } }
+    }
 }

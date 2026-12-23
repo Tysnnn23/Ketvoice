@@ -55,7 +55,7 @@ internal object BeatMapping {
     }
 
     /**
-     * r12: the regular grid that explains the most of these beats. A network misses beats, adds some between two and
+     * 9.2: the regular grid that explains the most of these beats. A network misses beats, adds some between two and
      * changes octave in a quiet bar; the median gap and one line through all of them then lose count. Here every likely
      * period (quartiles of the gaps, [hint], their halves and doubles) is grown from several beats outwards, following
      * the beats it meets, and the grid that has a beat at most of its places and few beats elsewhere is kept. On the
@@ -123,7 +123,7 @@ internal object BeatMapping {
     }
 
     /**
-     * A grid outside the range Ketmix mixes in is brought into it, on a downbeat when beats are dropped. r12: inside it
+     * A grid outside the range Ketmix mixes in is brought into it, on a downbeat when beats are dropped. 9.2: inside it
      * the network's own octave stands (the signal analysis, read at twice the tempo in 5 of 150 stretches, no longer moves it).
      */
     internal fun fold(grid: Grid, downbeats: DoubleArray): Grid {
@@ -148,7 +148,7 @@ internal object BeatMapping {
     }
 
     /**
-     * r12: the signal analysis when the network was not sure of a grid of its own, less trusted when the beats it did
+     * 9.2: the signal analysis when the network was not sure of a grid of its own, less trusted when the beats it did
      * hear are not on it (or it heard hardly any): on the tuning songs the seven such grids were all wrong, and the
      * three the network's beats agree with were right.
      */

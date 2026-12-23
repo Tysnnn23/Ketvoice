@@ -204,7 +204,7 @@ internal class DeckAutomation(
                 MixKind.Rise -> riseOut(plan, start, end)
                 MixKind.Filter -> withVoiceDown(filterOut(plan, start, end), plan)
                 MixKind.Wash -> withVoiceDown(washOut(start, end, plan.shape.volume), plan)
-                // r12: a last note over the next title's quiet start keeps its level to its end (see MixPlan.under).
+                // 9.2: a last note over the next title's quiet start keeps its level to its end (see MixPlan.under).
                 else -> if (plan.under) plainOut(plan, start + ((end - start) * plan.hold.toDouble()).toLong(), end) else plainOut(plan, start, end)
             }
         }

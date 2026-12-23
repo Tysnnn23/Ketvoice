@@ -19,7 +19,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Ketmix on whole, real songs (r12): the phone's own reading of each title ([AnalysisTap] over the stretches, the body
+ * Ketmix on whole, real songs (9.2): the phone's own reading of each title ([AnalysisTap] over the stretches, the body
  * hint and the rhythm model the app uses), its [TransitionPlanner] carried from one title to the next as in a listening,
  * and both decks through the real [DeckDsp]. Writes one JSON line per pair and the sound around each transition; an
  * independent script (`tools/ketmix-bench/score.py`) measures them. See `tools/ketmix-bench/README.md`.

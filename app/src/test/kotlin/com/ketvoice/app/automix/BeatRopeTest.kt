@@ -13,7 +13,7 @@ import java.security.MessageDigest
 import kotlin.math.cos
 import kotlin.math.sin
 
-/** r12: the rows of the rhythm model's position table that its export left empty, see [BeatRope]. */
+/** 9.2: the rows of the rhythm model's position table that its export left empty, see [BeatRope]. */
 class BeatRopeTest {
     /** A file of the model's size whose tables stop at row 300, as published. */
     private fun published(): ByteArray {

@@ -99,7 +99,9 @@ fun HomeScreen() {
     var loadedReleases by remember { mutableStateOf<List<CatalogAlbum>>(emptyList()) }
     val releases = remember(loadedReleases, blockedArtists) { loadedReleases.filter { com.ketvoice.app.data.ArtistPrefs.allows(it.artist) } }
     LaunchedEffect(known.size / 10, counts.size / 10) {
-        loadedReleases = runCatching { HomeReleases.load(known, counts, AppSettings.favoriteIds.value) }.getOrDefault(emptyList())
+        if (loadedReleases.isEmpty()) loadedReleases = runCatching { HomeReleases.saved() }.getOrDefault(emptyList())
+        runCatching { HomeReleases.load(known, counts, AppSettings.favoriteIds.value) }.getOrNull()
+            ?.let { if (it.isNotEmpty()) loadedReleases = it }
     }
     val learned = HomeLearning.scores
     // « Mix du jour »: the personal mix that suits the hour (computed from ListeningHistory, as the mix row is).

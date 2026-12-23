@@ -77,19 +77,30 @@ object MediaOverrides {
     // ---- keys -------------------------------------------------------------------------
 
     /** Lower case, accents and punctuation removed, single spaces: what the server accepts. */
-    fun normalize(value: String): String =
+    fun normalize(value: String): String = normalized.get(value) {
         Normalizer.normalize(value, Normalizer.Form.NFD)
-            .replace(Regex("\\p{M}+"), "")
+            .replace(marks, "")
             .lowercase(Locale.ROOT)
-            .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
+            .replace(nonWord, " ")
             .trim()
             .take(72)
             .trim()
+    }
+
+    // 9.2 (see Memo): each cover of each list asked these names, and the edition of every album the owner changed, at every composition.
+    private val marks = Regex("\\p{M}+")
+    private val nonWord = Regex("[^\\p{L}\\p{N}]+")
+    private val brackets = Regex("[(\\[][^)\\]]*[)\\]]")
+    private val normalized = Memo(4_096)
+    private val mainArtists = Memo(2_048)
+    private val editions = Memo(2_048)
 
     private val featuring = Regex("\\s*(?:,|;| / | & | x | feat\\.? | ft\\.? | featuring | with | avec )\\s*", RegexOption.IGNORE_CASE)
 
     /** "Daft Punk, Pharrell Williams" and "Daft Punk feat. Pharrell" both lead to "Daft Punk". */
-    fun mainArtist(artist: String): String = artist.split(featuring).firstOrNull { it.isNotBlank() }?.trim() ?: artist.trim()
+    fun mainArtist(artist: String): String = mainArtists.get(artist) {
+        artist.split(featuring).firstOrNull { it.isNotBlank() }?.trim() ?: artist.trim()
+    }
 
     fun trackKey(title: String, artist: String): String? = pair(title, mainArtist(artist))
     fun albumKey(album: String, artist: String): String? = pair(album, mainArtist(artist))
@@ -128,11 +139,22 @@ object MediaOverrides {
         albumOfTrack[track.id]?.let { key -> get(ALBUM, key)?.let { return it } }
         get(ALBUM, ownAlbumKey(track))?.let { return it }
         val name = edition(track.album).takeIf { it.isNotEmpty() } ?: return null
-        return state.value.values.filter { it.id.startsWith("$ALBUM:") && edition(it.id.removePrefix("$ALBUM:").substringBefore('|')) == name }
-            .singleOrNull()
+        return albumsByEdition()[name]
     }
+
+    /** The albums the owner changed by their name without its edition, those whose name only one has (worked out once per list). */
+    private fun albumsByEdition(): Map<String, MediaOverride> {
+        val all = state.value
+        byEdition?.takeIf { it.first === all }?.let { return it.second }
+        val found = all.values.filter { it.kind == ALBUM }.groupBy { edition(it.key.substringBefore('|')) }
+            .filterValues { it.size == 1 }.mapValues { it.value.first() }
+        byEdition = all to found
+        return found
+    }
+    @Volatile private var byEdition: Pair<Map<String, MediaOverride>, Map<String, MediaOverride>>? = null
+
     /** An album's name without what editions add to it ("(Deluxe)", "[Remastered]"). */
-    internal fun edition(album: String): String = normalize(album.replace(Regex("[(\\[][^)\\]]*[)\\]]"), " "))
+    internal fun edition(album: String): String = editions.get(album) { normalize(album.replace(brackets, " ")) }
 
     // ---- lookups ----------------------------------------------------------------------
 
@@ -261,7 +283,7 @@ object MediaOverrides {
         context = ctx.applicationContext
         val prefs = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val cached = prefs.getString("json", null)
-        if (cached != null) state.value = decode(cached)
+        if (cached != null) state.value = decodeSaved(cached)
         runCatching { prefs.getString("albums", null)?.let { JSONObject(it) }?.let { o -> o.keys().forEach { k -> albumOfTrack[k] = o.getString(k) } } }
         scope.launch {
             while (true) {
@@ -269,6 +291,19 @@ object MediaOverrides {
                 delay(REFRESH_MS)
             }
         }
+    }
+
+    /** The list saved on the device, decoded once: [warm] does it as the app starts, beside the main thread (9.2). */
+    @Synchronized private fun decodeSaved(text: String): Map<String, MediaOverride> {
+        warmed?.takeIf { it.first == text }?.let { warmed = null; return it.second }
+        return decode(text)
+    }
+    private var warmed: Pair<String, Map<String, MediaOverride>>? = null
+
+    @Synchronized internal fun warm(ctx: Context) {
+        if (context != null) return
+        val text = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("json", null) ?: return
+        warmed = text to decode(text)
     }
 
     suspend fun refresh() {

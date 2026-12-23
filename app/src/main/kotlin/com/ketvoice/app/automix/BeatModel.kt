@@ -176,7 +176,7 @@ internal object BeatModel {
     internal fun predict(net: BeatRunner, samples: FloatArray): BeatPost.Times = predictSpect(net, BeatSpectrogram.compute(samples))
 
     /**
-     * r12: the network is run where the grid is fitted only (the last or the first [BeatMapping.MIX_SECONDS] of the sound),
+     * 9.2: the network is run where the grid is fitted only (the last or the first [BeatMapping.MIX_SECONDS] of the sound),
      * each chunk with the music around it: three chunks of 10 s instead of six for a stretch of 45 s.
      */
     private fun predictMix(net: BeatRunner, spect: FloatArray, dsp: SegmentAnalysis, originMs: Double, tail: Boolean): BeatPost.Times {

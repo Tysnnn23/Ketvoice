@@ -162,7 +162,7 @@ internal object LoopBlend {
             val firstBeat = b.beatAtOrAfter(b.soundStartMs - 20.0)
             val firstBar = if (b.barOffset >= 0) b.barAtOrAfter(b.soundStartMs - 20.0) else firstBeat
             val inMs = (if (firstBar - firstBeat <= b.beatMs * 1.05) firstBar else firstBeat).roundToLong().coerceAtLeast(0L)
-            // r12: a title that enters on a pickup comes in as many beats into the loop as it is into its own bar, so that the first beats meet.
+            // 9.2: a title that enters on a pickup comes in as many beats into the loop as it is into its own bar, so that the first beats meet.
             val pickup = if (b.barOffset >= 0 && abs(b.beatMs / rate - a.beatMs) <= a.beatMs * .02f) BlendFit.barIndex(b, inMs.toDouble()) * a.beatMs.toDouble() else 0.0
             val count = counts.firstOrNull { it >= MIN_BEATS && it * beat <= room - pickup } ?: continue
             val overlap = (count * beat).roundToLong()

@@ -9,7 +9,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * r12: a stretch of a title every half second: how loud it is to the ear (the K weighting of BS.1770), and how likely it is that somebody sings (guessed from
+ * 9.2: a stretch of a title every half second: how loud it is to the ear (the K weighting of BS.1770), and how likely it is that somebody sings (guessed from
  * the mix itself, see [VoiceGuess]). What [PlanTuner] foresees a transition with. About 180 bytes a stretch.
  */
 internal class SoundProfile(val startMs: Long, private val level: ByteArray, private val voice: ByteArray) {
@@ -53,7 +53,7 @@ internal class SoundProfile(val startMs: Long, private val level: ByteArray, pri
 }
 
 /**
- * r12: is somebody singing? Without lyrics nor a separation Ketmix knew nothing of the voices. This guesses it from four
+ * 9.2: is somebody singing? Without lyrics nor a separation Ketmix knew nothing of the voices. This guesses it from four
  * things a mix shows, about eleven times a second and averaged over a second: how loud the band of a voice (300–3400 Hz)
  * is against the rest of the stretch and against the whole sound, how much of it sits in the middle of the stereo image,
  * and how little of the spectrum is made of clean, still peaks (a voice glides and breathes, a held chord does not).

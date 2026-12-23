@@ -32,7 +32,7 @@ object KetvoiceApi {
     private suspend fun get(path: String, readTimeoutMs: Int = 30_000): String? {
         if (SystemClock.elapsedRealtime() < retryAt) return null
         return try {
-            CancellableConnection.use({ URL(BASE + path).openConnection() as HttpURLConnection }) { connection ->
+            CancellableConnection.use({ Net.open(BASE + path) }) { connection ->
             connection.apply {
                 instanceFollowRedirects = false
                 requestMethod = "GET"

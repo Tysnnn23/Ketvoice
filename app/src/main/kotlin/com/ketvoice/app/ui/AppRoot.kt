@@ -118,8 +118,8 @@ fun AppRoot() {
 
     // The accent the listener chose is the app's colour everywhere. Only an album page, an artist
     // page and the player take their colours from the artwork (Album colours); they do it locally.
-    val playingForAccent by Player.state.collectAsState()
-    val playingCover = playingForAccent.current?.let { ArtworkRepo.coverForTrack(it) }
+    val playingForAccent by com.ketvoice.app.ui.common.rememberNowPlaying()
+    val playingCover = playingForAccent.track?.let { ArtworkRepo.coverForTrack(it) }
     // 7.4: the player's colours are read while the mini-player shows, so the player opens already in them.
     val warmContext = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(playingCover) { com.ketvoice.app.ui.player.PlayerColors.warm(warmContext, playingCover) }
@@ -145,38 +145,12 @@ fun AppRoot() {
         BackgroundPlaybackOffer()
         val th = LocalTheme.current
         val backdrop = rememberGlassBackdrop(th.background)
-        val playerState by Player.state.collectAsState()
-        val artwork by ArtworkRepo.covers.collectAsState()
         val backProgress = remember { androidx.compose.animation.core.Animatable(0f) }
         val backEdgeRight = remember { androidx.compose.runtime.mutableStateOf(false) }
         val backScope = androidx.compose.runtime.rememberCoroutineScope()
         val playerWasShown = remember { mutableStateOf(false) }
 
-        // Discord live presence: only while a linked account explicitly opted in.
-        val discord by com.ketvoice.app.discord.Discord.state.collectAsState()
-        LaunchedEffect(
-            playerState.current?.id, playerState.isPlaying, playerState.playWhenReady,
-            discord.linked, discord.presenceOnly, discord.ready,
-            com.ketvoice.app.data.AppSettings.discordPresence.value
-        ) {
-            val track = playerState.current
-            val enabled = com.ketvoice.app.data.AppSettings.discordPresence.value
-            val canPublish = discord.linked || discord.presenceOnly
-            if (!canPublish || !enabled || track == null || !playerState.isPlaying) {
-                com.ketvoice.app.discord.Discord.clearPresence()
-                return@LaunchedEffect
-            }
-            com.ketvoice.app.discord.DiscordPresence.fromTrack(
-                title = track.title,
-                artist = track.artist,
-                coverUrl = com.ketvoice.app.data.MediaOverrides.cover(track, artwork["t:${track.id}"] ?: track.coverUrl),
-                playing = true,
-                positionMs = Player.positionMs.value,
-                nowMs = System.currentTimeMillis(),
-                listenUrl = com.ketvoice.app.util.ShareLinks.trackUrl(track.id, track.title, track.artist)
-                    .takeUnless { track.id.startsWith("local:") }
-            )?.let(com.ketvoice.app.discord.Discord::setPresence)
-        }
+        DiscordPresenceUpdates()
         // Un clavier ouvert masque le chrome flottant : sinon le mini-lecteur
         // et la barre d'onglets se dessinent au-dessus des résultats.
         val density = LocalDensity.current
@@ -524,7 +498,7 @@ internal fun predictiveBackPage(progress: Float, fromRightEdge: Boolean, travelP
 private fun BackgroundPlaybackOffer() {
     if (com.ketvoice.app.BuildConfig.IS_QUEST) return
     val context = androidx.compose.ui.platform.LocalContext.current
-    val playing = Player.state.collectAsState().value.isPlaying
+    val playing = com.ketvoice.app.ui.common.rememberNowPlaying().value.isPlaying
     var show by remember { mutableStateOf(false) }
     LaunchedEffect(playing) {
         if (playing && com.ketvoice.app.data.BackgroundPlayback.shouldOffer(context)) {
@@ -538,4 +512,36 @@ private fun BackgroundPlaybackOffer() {
         text = { com.ketvoice.app.ui.common.Text("Sur ce téléphone, l'économie de batterie peut couper la musique quand Ketvoice n'est pas à l'écran. Autorisez Ketvoice à jouer sans restriction ; vous pourrez changer d'avis dans Réglages → Lecture.") },
         confirmButton = { com.ketvoice.app.ui.common.KetTextButton("Autoriser", { show = false; com.ketvoice.app.data.BackgroundPlayback.ask(context) }, primary = true) },
         dismissButton = { com.ketvoice.app.ui.common.KetTextButton("Plus tard", { show = false }) })
+}
+
+/** Apart from the page (9.2): what it follows never composes the root again. */
+@Composable
+private fun DiscordPresenceUpdates() {
+    val playing by com.ketvoice.app.ui.common.rememberNowPlaying()
+    val artwork by ArtworkRepo.covers.collectAsState()
+    // Discord live presence: only while a linked account explicitly opted in.
+    val discord by com.ketvoice.app.discord.Discord.state.collectAsState()
+    LaunchedEffect(
+        playing.track?.id, playing.isPlaying, playing.playWhenReady,
+        discord.linked, discord.presenceOnly, discord.ready,
+        com.ketvoice.app.data.AppSettings.discordPresence.value
+    ) {
+        val track = playing.track
+        val enabled = com.ketvoice.app.data.AppSettings.discordPresence.value
+        val canPublish = discord.linked || discord.presenceOnly
+        if (!canPublish || !enabled || track == null || !playing.isPlaying) {
+            com.ketvoice.app.discord.Discord.clearPresence()
+            return@LaunchedEffect
+        }
+        com.ketvoice.app.discord.DiscordPresence.fromTrack(
+            title = track.title,
+            artist = track.artist,
+            coverUrl = com.ketvoice.app.data.MediaOverrides.cover(track, artwork["t:${track.id}"] ?: track.coverUrl),
+            playing = true,
+            positionMs = Player.positionMs.value,
+            nowMs = System.currentTimeMillis(),
+            listenUrl = com.ketvoice.app.util.ShareLinks.trackUrl(track.id, track.title, track.artist)
+                .takeUnless { track.id.startsWith("local:") }
+        )?.let(com.ketvoice.app.discord.Discord::setPresence)
+    }
 }

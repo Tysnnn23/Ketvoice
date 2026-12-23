@@ -681,7 +681,7 @@ internal object Automix {
         val base = DeckSync.speedOf(plan, main.playbackParameters.speed)
         val promoteAt = when {
             plan.kind == MixKind.Beatmatch && plan.swapMs >= 0 -> plan.swapMs + (plan.beatMs / 2f).toLong()
-            // The next title's quiet start under a last note (r12): it is the one shown once that note is over.
+            // The next title's quiet start under a last note (9.2): it is the one shown once that note is over.
             plan.under -> plan.outMs + (plan.overlapMs * plan.hold).toLong()
             // A last note, or a cut on the bar, is followed at once: the next title is the one shown as soon as it is heard.
             plan.kind == MixKind.Trim || plan.kind == MixKind.Echo || plan.kind == MixKind.Rise -> plan.outMs

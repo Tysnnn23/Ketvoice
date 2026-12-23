@@ -44,7 +44,7 @@ internal object ArtistSignatures {
     }
     private var disk: File? = null
 
-    fun init(context: Context) {
+    @Synchronized fun init(context: Context) {
         if (disk != null) return
         val target = File(context.applicationContext.filesDir, "artist-artwork-v1.json")
         disk = target
@@ -133,8 +133,7 @@ internal object ArtistSignatures {
 
     private fun request(artist: String, signature: Boolean): ArtistArtwork {
         val suffix = if (signature) "&signature=1" else ""
-        val connection = URL("$base/logo?artist=${URLEncoder.encode(artist.trim(), "UTF-8")}$suffix")
-            .openConnection() as HttpURLConnection
+        val connection = Net.open("$base/logo?artist=${URLEncoder.encode(artist.trim(), "UTF-8")}$suffix")
         return try {
             // A cached broker answer is fast; a cold one must not freeze the page.
             connection.connectTimeout = 6_000

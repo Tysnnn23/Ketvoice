@@ -193,7 +193,17 @@ object Downloader {
     /** The folder the downloaded titles and their files live in. */
     internal fun folder(context: Context): File = dir(context)
 
-    fun itemFor(trackId: String): Item? = _items.value.firstOrNull { it.track.id == trackId }
+    fun itemFor(trackId: String): Item? = byId(_items.value)[trackId]
+
+    /** [list] by title, worked out once per list (9.2): every row of every page asks for its title, several times each. */
+    internal fun byId(list: List<Item>): Map<String, Item> {
+        indexed?.takeIf { it.first === list }?.let { return it.second }
+        val map = HashMap<String, Item>(list.size * 2)
+        for (item in list) if (item.track.id !in map) map[item.track.id] = item
+        indexed = list to map
+        return map
+    }
+    @Volatile private var indexed: Pair<List<Item>, Map<String, Item>>? = null
 
     /** [auto]: asked by [SmartOffline] or the favourites, not by the listener — quiet, and marked « Auto » by the caller. */
     @Synchronized fun download(track: Track, capsuleLimit: Long? = null, auto: Boolean = false): Job? {
@@ -731,23 +741,29 @@ object Downloader {
         File(dir(c), key(id) + "." + extension)
 
     /** What a start reads of the downloads folder: each title's description and its files' sizes and dates. */
-    internal class Scan(val dir: File, val metas: List<Pair<File, String>>, val lengths: Map<String, Long>, val modified: Map<String, Long>)
+    internal class Scan(val dir: File, val metas: List<JSONObject>, val lengths: Map<String, Long>, val modified: Map<String, Long>)
 
     internal fun scan(dir: File): Scan {
         val lengths = HashMap<String, Long>(); val modified = HashMap<String, Long>()
         val metas = dir.listFiles { f -> f.extension == "json" && !f.name.endsWith(".lyrics.json") }.orEmpty().mapNotNull { meta ->
             val text = runCatching { meta.readText(Charsets.UTF_8) }.getOrNull() ?: return@mapNotNull null
+            // Read into its fields here too (9.2): the main thread no longer parses one description per title at the start.
             runCatching {
                 val o = JSONObject(text)
                 val file = File(dir, o.optString("file"))
                 lengths[file.path] = file.length(); modified[file.path] = file.lastModified()
                 File(dir, file.nameWithoutExtension + ".cover.jpg").let { lengths[it.path] = it.length() }
                 o.optString("lyricsFile").takeIf { it.isNotEmpty() }?.let { File(dir, it) }?.let { lengths[it.path] = it.length() }
-            }
-            meta to text
+                canvasOf(o, dir.parentFile)?.let { lengths[it.path] = it.length() }
+                o
+            }.getOrNull()
         }
         return Scan(dir, metas, lengths, modified)
     }
+
+    /** The Canvas a title's description names, by its path or by its Spotify id. */
+    private fun canvasOf(o: JSONObject, files: File?): File? = o.optString("canvasFile").takeIf { it.isNotEmpty() }?.let { File(it) }
+        ?: o.optString("canvasSpotifyId").takeIf { it.isNotEmpty() }?.let { File(files, "canvas/$it.mp4") }
 
     /**
      * 8.1: the downloads folder is read beside the main thread as the app starts (a library of hundreds of titles made
@@ -773,9 +789,9 @@ object Downloader {
             ?: run { runCatching { DownloadUpgrade.recover(dir) }; scan(dir) } } ?: scan(dir)
         // A size read before the start (0 for a file that is missing), the disk otherwise.
         fun len(f: File): Long = scan.lengths[f.path] ?: f.length()
-        scan.metas.forEach { (_, text) ->
+        val covers = LinkedHashMap<String, File>()
+        scan.metas.forEach { o ->
             runCatching {
-                val o = JSONObject(text)
                 val file = File(dir, o.optString("file"))
                 val id = o.getString("id")
                 val rawDash = o.optString("dashManifestUrl").takeIf { it.isNotBlank() }
@@ -792,10 +808,7 @@ object Downloader {
                 val coverFile = File(dir, file.nameWithoutExtension + ".cover.jpg").takeIf { len(it) > 0 }
                 val cover = coverFile?.let { Uri.fromFile(it).toString() } ?: o.optString("coverUrl").takeIf { it.isNotEmpty() }
                 val lyricsFile = o.optString("lyricsFile").takeIf { it.isNotEmpty() }?.let { File(dir, it) }
-                val canvasName = o.optString("canvasFile").takeIf { it.isNotEmpty() }
-                val canvasFile = canvasName?.let { File(it) }
-                    ?: o.optString("canvasSpotifyId").takeIf { it.isNotEmpty() }
-                        ?.let { File(c.filesDir, "canvas/$it.mp4") }
+                val canvasFile = canvasOf(o, c.filesDir)
                     // One Canvas for the whole album: a title downloaded before it had its own takes the album's (6.2.2).
                     ?: CanvasRepo.albumFile(o.optString("album"), o.getString("artist"))
                 val track = Track(
@@ -811,20 +824,22 @@ object Downloader {
                     lyricsProvider = o.optString("lyricsSource", "LRCLIB"),
                     coverUrl = cover
                 )
-                if (coverFile != null) ArtworkRepo.acceptOfflineCover(track.id, coverFile)
+                if (coverFile != null) covers[track.id] = coverFile
+                val hasCanvas = canvasFile != null && len(canvasFile) > 10_000
                 list += Item(
                     track = track,
                     file = file,
                     format = o.optString("format", "MP3"),
                     bytes = len(file) + dashBytes,
                     lyricsFile = lyricsFile?.takeIf { len(it) > 0 },
-                    canvasFile = canvasFile?.takeIf { it.exists() && it.length() > 10_000 },
+                    canvasFile = canvasFile?.takeIf { hasCanvas },
                     hasLyrics = lyricsFile?.let { len(it) > 0 } == true,
-                    hasCanvas = canvasFile?.let { it.exists() && it.length() > 10_000 } == true,
+                    hasCanvas = hasCanvas,
                     dashManifestUrl = dash
                 )
             }
         }
+        ArtworkRepo.acceptOfflineCovers(covers)
         _items.value = newestFirst(list) { scan.modified[it.path] ?: it.lastModified() }
     }
 

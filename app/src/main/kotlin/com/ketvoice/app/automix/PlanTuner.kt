@@ -9,7 +9,7 @@ import kotlin.math.pow
 import kotlin.math.roundToLong
 
 /**
- * r12: the last word on where a transition of the automatic style starts, how long it lasts and where the next title comes
+ * 9.2: the last word on where a transition of the automatic style starts, how long it lasts and where the next title comes
  * in. [TransitionPlanner] chooses the kind from tempo, key and ending; its places came from a few measures (where the level
  * falls, where the sound stops) and, on whole real songs, left holes: four crossings in ten had a second or more well
  * under both titles, because an ending dies away long before it is silent and an intro is often quiet for seconds.

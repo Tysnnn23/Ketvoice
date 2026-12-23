@@ -42,7 +42,7 @@ internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey:
     /** The colour of the sound for the song's sections (9.0, see [SongSections]), when wanted. */
     private val timbre: TimbreBands? = if (withTimbre) TimbreBands(rate / WINDOW) else null
 
-    /** Where somebody seems to sing (r12, see [SoundProfile]), when wanted. */
+    /** Where somebody seems to sing (9.2, see [SoundProfile]), when wanted. */
     private val voice: VoiceGuess? = if (withVoice) VoiceGuess(sampleRate) else null
 
     private var flux = FloatArray(4096)

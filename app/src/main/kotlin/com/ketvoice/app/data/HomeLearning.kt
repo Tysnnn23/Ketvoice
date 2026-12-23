@@ -53,12 +53,16 @@ object HomeReleases {
     private const val TTL_MS = 6 * 3_600_000L
     private var cache: Pair<Long, List<CatalogAlbum>>? = null
     private var cacheKey: List<String> = emptyList()
+    private const val NOTHING_MS = 10 * 60_000L
+    private var nothing: Pair<Long, List<String>>? = null
 
     suspend fun load(known: List<Track>, counts: Map<String, Int>, favorites: Set<String>,
                      nowMs: Long = System.currentTimeMillis()): List<CatalogAlbum> {
         val artists = watched(ArtistPrefs.favourites, PersonalMixes.topArtists(known, counts, favorites))
         val key = artists.map { it.name.lowercase() }
+        saved()
         cache?.takeIf { nowMs - it.first in 0..TTL_MS && key == cacheKey }?.let { return it.second }
+        nothing?.takeIf { nowMs - it.first in 0..NOTHING_MS && key == it.second }?.let { return emptyList() }
         // 8.1: the artists are asked together (four at a time), no longer one after the other (eight artists, two
         // requests each, took seconds before the shelf showed).
         val permits = kotlinx.coroutines.sync.Semaphore(4)
@@ -68,8 +72,25 @@ object HomeReleases {
             } } }.flatMap { it.await() }
         }
         val result = newest(found, java.time.LocalDate.now())
+        // 9.2: kept for the next start too; nothing found (offline) is asked again ten minutes later, no longer kept six hours.
+        if (result.isEmpty()) { nothing = nowMs to key; return emptyList() }
         cache = nowMs to result; cacheKey = key
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedAnswers.write(SAVED, Kept(nowMs, key, result)) }
         return result
+    }
+
+    private class Kept(val at: Long, val artists: List<String>, val albums: List<CatalogAlbum>)
+    private const val SAVED = "home-releases"
+    private var restored = false
+
+    /** What Home showed last, from the disk the first time: at once, before the artists are asked again. */
+    suspend fun saved(): List<CatalogAlbum> {
+        if (!restored) {
+            restored = true
+            val kept = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { SavedAnswers.read<Kept>(SAVED, Kept::class.java) }
+            if (kept != null && cache == null) { cache = kept.at to kept.albums; cacheKey = kept.artists }
+        }
+        return cache?.second.orEmpty()
     }
 
     /**

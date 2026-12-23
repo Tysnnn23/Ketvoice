@@ -8,7 +8,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** r12: grids from an imperfect network, the likely voice, and the places [PlanTuner] finds. */
+/** 9.2: grids from an imperfect network, the likely voice, and the places [PlanTuner] finds. */
 class PlanTunerTest {
     // ---------------------------------------------------------------- beats
 

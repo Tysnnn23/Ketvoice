@@ -208,7 +208,7 @@ internal object AnalysisStore {
         .also { o -> a.sections?.let { o.put("sv", SECTIONS_VERSION).put("sc", SongSections.encode(it)) } }
 
     /**
-     * r12: how the rhythm model read ("bm"). 2 = with its position table whole ([BeatRope]). A reading made with the
+     * 9.2: how the rhythm model read ("bm"). 2 = with its position table whole ([BeatRope]). A reading made with the
      * unfinished one counts as made without the model: it is made again once, where the model may run.
      */
     internal const val BEAT_READING = 2

@@ -232,7 +232,8 @@ internal fun CollectionActionPair(
 @Composable
 internal fun CollectionTopBar(
     title: String,
-    collapse: Float,
+    /** How far the page's header has gone; read while drawing, so that scrolling composes nothing here (9.2). */
+    collapse: () -> Float,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     onPlay: (() -> Unit)? = null,
@@ -240,27 +241,38 @@ internal fun CollectionTopBar(
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     val theme = LocalTheme.current
-    val shown = collapse.coerceIn(0f, 1f)
+    val shown by remember(collapse) { derivedStateOf { collapse() > 0f } }
+    val half by remember(collapse) { derivedStateOf { collapse() >= .5f } }
     Row(modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         GlassBackButton(onBack)
         Box(Modifier.weight(1f)) {
-            if (shown > 0f) GlassPanel(Modifier.fillMaxWidth().graphicsLayer { alpha = shown }
+            if (shown) GlassPanel(Modifier.fillMaxWidth().graphicsLayer { alpha = collapse().coerceIn(0f, 1f) }
                 .then(if (titleTag != null) Modifier.testTag(titleTag) else Modifier)
-                .then(if (shown < .5f) Modifier.clearAndSetSemantics {} else Modifier),
+                .then(if (!half) Modifier.clearAndSetSemantics {} else Modifier),
                 RoundedCornerShape(24.dp), GlassParams.pill(dark = theme.isDark)) {
                 Text(title, localize = false, color = theme.onBackground, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .wrapContentHeight(Alignment.CenterVertically).padding(horizontal = 16.dp, vertical = 8.dp))
             }
         }
-        if (onPlay != null) Box(Modifier.graphicsLayer { alpha = shown }
-            .then(if (shown < .98f) Modifier.clearAndSetSemantics {} else Modifier)) {
-            LiquidGlassButton(onPlay, Modifier.size(48.dp), enabled = shown >= .98f) {
-                Icon(KetIcons.Play, "Lecture", tint = theme.accent, modifier = Modifier.size(22.dp))
-            }
-        }
+        if (onPlay != null) CollapsedPlayButton(collapse, onPlay, theme.accent, 48.dp, 22.dp)
         trailing()
+    }
+}
+
+/**
+ * The Play button that joins a page's bar once its header has gone. [collapse] is read while drawing: only becoming
+ * usable composes it (9.2: read in composition, it ran the whole album, artist and playlist pages again at each frame).
+ */
+@Composable
+internal fun CollapsedPlayButton(collapse: () -> Float, onPlay: () -> Unit, tint: Color, side: androidx.compose.ui.unit.Dp,
+                                 icon: androidx.compose.ui.unit.Dp, label: String = "Lecture") {
+    val ready by remember(collapse) { derivedStateOf { collapse() >= .98f } }
+    Box(Modifier.graphicsLayer { alpha = collapse().coerceIn(0f, 1f) }.then(if (!ready) Modifier.clearAndSetSemantics {} else Modifier)) {
+        LiquidGlassButton(onPlay, Modifier.size(side), enabled = ready) {
+            Icon(KetIcons.Play, label, tint = tint, modifier = Modifier.size(icon))
+        }
     }
 }
 

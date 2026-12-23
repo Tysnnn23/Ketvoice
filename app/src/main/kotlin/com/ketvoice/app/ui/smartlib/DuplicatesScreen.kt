@@ -154,13 +154,19 @@ private fun CopyRow(copy: SavedCopy, group: DuplicateGroup, chosen: Boolean, onC
     }
 }
 
+private var lastCount = 0
+
 /** A line in the downloads page when some titles are downloaded twice. */
 @Composable
 fun DuplicatesHint(saved: List<Downloader.Item>) {
     val theme = LocalTheme.current
     val kept by SmartLibrary.kept.collectAsState()
-    val count = remember(saved, kept) {
-        Duplicates.find(saved.map { SavedCopy(it.track, downloadBytes = it.bytes, format = it.format) }, kept).count { it.sameVersion }
+    // Counted beside the main thread (9.2); what was counted last is there from the first frame.
+    val count by androidx.compose.runtime.produceState(lastCount, saved, kept) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            Duplicates.find(saved.map { SavedCopy(it.track, downloadBytes = it.bytes, format = it.format) }, kept).count { it.sameVersion }
+        }
+        lastCount = value
     }
     if (count == 0) return
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(theme.accent.copy(alpha = .1f))
