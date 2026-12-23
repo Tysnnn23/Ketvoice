@@ -443,7 +443,9 @@ internal object Automix {
             // 7.6 (voice76): the listener's volume keyframes of this pair, played by the decks' automations.
             // No new local here: this method stays under Android's register limit (see 6.1.2 above).
             .let { p -> if (!p.mixes) p else MixPointStore.pair(current.id, next.track.id)?.keys?.takeIf { it.isNotEmpty() }?.let { p.copy(keys = it) } ?: p }
-        var plan = planFor(effects = clockOk)
+        // Weighing a few hundred places (PlanTuner) is done beside the main thread; the plans below, without beats or effects, are not weighed.
+        var plan = withContext(Dispatchers.Default) { planFor(effects = clockOk) }
+        if (!valid()) return false
         if (!plan.mixes) return skip(plan.reason)
         // The incoming voice alone is only rendered when this pair may be mixed voice over instrumental.
         val wantVocals = Mashup.fits(plan)
@@ -491,7 +493,7 @@ internal object Automix {
         // The incoming deck's own processors may only join once it plays: it is kept silent until they do.
         s.precise = clockOk && mainControl.active
         s.incomingPending = s.precise && !control.active
-        if (!s.precise && plan.kind != MixKind.Trim && plan.kind != MixKind.Crossfade) {
+        if (!s.precise && (plan.under || (plan.kind != MixKind.Trim && plan.kind != MixKind.Crossfade))) {
             plan = planFor(effects = false)
             if (!plan.mixes || main.currentPosition > plan.outMs - 1_200L) return skip(plan.reason.ifBlank { "late" })
             s.plan = plan
@@ -679,6 +681,8 @@ internal object Automix {
         val base = DeckSync.speedOf(plan, main.playbackParameters.speed)
         val promoteAt = when {
             plan.kind == MixKind.Beatmatch && plan.swapMs >= 0 -> plan.swapMs + (plan.beatMs / 2f).toLong()
+            // The next title's quiet start under a last note (r12): it is the one shown once that note is over.
+            plan.under -> plan.outMs + (plan.overlapMs * plan.hold).toLong()
             // A last note, or a cut on the bar, is followed at once: the next title is the one shown as soon as it is heard.
             plan.kind == MixKind.Trim || plan.kind == MixKind.Echo || plan.kind == MixKind.Rise -> plan.outMs
             else -> plan.outMs + plan.overlapMs * 55 / 100

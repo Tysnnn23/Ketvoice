@@ -204,7 +204,8 @@ internal class DeckAutomation(
                 MixKind.Rise -> riseOut(plan, start, end)
                 MixKind.Filter -> withVoiceDown(filterOut(plan, start, end), plan)
                 MixKind.Wash -> withVoiceDown(washOut(start, end, plan.shape.volume), plan)
-                else -> plainOut(plan, start, end)
+                // r12: a last note over the next title's quiet start keeps its level to its end (see MixPlan.under).
+                else -> if (plan.under) plainOut(plan, start + ((end - start) * plan.hold.toDouble()).toLong(), end) else plainOut(plan, start, end)
             }
         }
 
@@ -255,6 +256,7 @@ internal class DeckAutomation(
             DeckAutomation(Curve.join(Curve.shaped(start, end) { fadeOut(it, plan.shape.volume) }), crossBass(plan, start, end, start, end, true))
 
         private fun plainIn(plan: MixPlan, start: Long, end: Long, settle: Pair<LongArray, FloatArray>): DeckAutomation {
+            if (plan.under) return DeckAutomation(Curve.join(Curve.shaped(start, minOf(end, start + UNDER_RISE_US), 16) { plan.gain * ease(it) }, point(end, plan.gain), settle), Curve.flat(0f))
             val swap = ((plan.inMs + (plan.swapMs - plan.outMs) * plan.rate.toDouble()) * 1000.0).toLong()
             // 9.1.1: into a title already fading by itself ([MixPlan.hold]) the next one comes up gently, half way over the
             // crossing and the rest over its settling: brought to full within the short fade it rose 4.2 LU over the line.
@@ -263,6 +265,8 @@ internal class DeckAutomation(
             return DeckAutomation(Curve.join(Curve.shaped(start, end) { plan.gain * reach * fadeIn(it, plan.shape.volume) }, after),
                 crossBass(plan, start, end, swap, end, false))
         }
+        /** How long a quiet start takes to come up under a last note: too soft to be faded for longer. */
+        private const val UNDER_RISE_US = 600_000L
         /** Where a plain fade into a fading title leaves the next one at the end of the crossing (−6 dB). */
         private const val GENTLE_REACH = .5f
 

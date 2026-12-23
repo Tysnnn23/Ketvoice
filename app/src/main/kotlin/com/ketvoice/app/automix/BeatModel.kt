@@ -29,8 +29,7 @@ internal interface BeatRunner : AutoCloseable {
 
 /** Beat This! small (CPJKU, ISMIR 2024, MIT; 2.1 M parameters) converted to LiteRT with a fixed input [1, frames, 128] (500 in `ketmix-beat-v1`). */
 internal class LiteRtBeatNet private constructor(private val interpreter: org.tensorflow.lite.Interpreter) : BeatRunner {
-    constructor(file: File, threads: Int = 2) : this(org.tensorflow.lite.Interpreter(file, options(threads)))
-    /** The model memory-mapped from the APK's assets (7.0.0); [model] must stay mapped while this runs. */
+    /** The model memory-mapped from the APK's assets (7.0.0) or from the downloaded file, its table completed ([BeatRope]). */
     constructor(model: ByteBuffer, threads: Int = 2) : this(org.tensorflow.lite.Interpreter(model, options(threads)))
     private val order = BeatModel.pick((0 until interpreter.outputTensorCount).map { interpreter.getOutputTensor(it).name() })
     override val frames: Int = interpreter.getInputTensor(0).shape().getOrNull(1)?.takeIf { it > 2 * BeatPost.BORDER } ?: BeatPost.BEAT_FRAMES
@@ -133,7 +132,7 @@ internal object BeatModel {
                     channel.map(java.nio.channels.FileChannel.MapMode.READ_ONLY, fd.startOffset, fd.declaredLength)
                 }
             }
-        }.getOrNull()?.also { mapped = it }
+        }.getOrNull()?.let(BeatRope::whole)?.also { mapped = it }
     }
 
     internal fun allowed(lite: Boolean, modest: Boolean, charging: Boolean) = !(lite || modest) || charging
@@ -152,7 +151,7 @@ internal object BeatModel {
     /** Test seam: where the network comes from. */
     @Volatile internal var open: () -> BeatRunner? = {
         if (bundled) asset()?.let { LiteRtBeatNet(it) }
-        else pack.file(pack.parts.single())?.takeIf { it.isFile }?.let { LiteRtBeatNet(it) }
+        else pack.file(pack.parts.single())?.takeIf { it.isFile }?.let { LiteRtBeatNet(BeatRope.whole(it)) }
     }
 
     /** The log-mel frames the model read ([BeatSpectrogram]) and where in the title the first one is, in ms (9.0, for [SongSections]). */
@@ -163,18 +162,37 @@ internal object BeatModel {
      * [mels] is handed the frames the model read, when it ran.
      */
     fun refine(dsp: SegmentAnalysis, pcm: BeatPcm, tail: Boolean, mels: ((Mels) -> Unit)? = null): SegmentAnalysis {
-        val read = runCatching { pcm.window(tail)?.let { (samples, originMs) -> read(dsp, samples, originMs, mels) } }.getOrNull()
-        return BeatMapping.merge(dsp, read)
+        return runCatching { pcm.window(tail)?.let { (samples, originMs) -> read(dsp, samples, originMs, tail, mels) } }.getOrNull()
+            ?: BeatMapping.merge(dsp, null)
     }
 
-    private fun read(dsp: SegmentAnalysis, samples: FloatArray, originMs: Double, mels: ((Mels) -> Unit)?): SegmentAnalysis? =
+    private fun read(dsp: SegmentAnalysis, samples: FloatArray, originMs: Double, tail: Boolean, mels: ((Mels) -> Unit)?): SegmentAnalysis? =
         open()?.use { net ->
             val spect = BeatSpectrogram.compute(samples)
             mels?.invoke(Mels(spect, originMs))
-            BeatMapping.segment(predictSpect(net, spect), dsp, originMs)
+            BeatMapping.read(predictMix(net, spect, dsp, originMs, tail), dsp, originMs, tail)
         }
 
     internal fun predict(net: BeatRunner, samples: FloatArray): BeatPost.Times = predictSpect(net, BeatSpectrogram.compute(samples))
+
+    /**
+     * r12: the network is run where the grid is fitted only (the last or the first [BeatMapping.MIX_SECONDS] of the sound),
+     * each chunk with the music around it: three chunks of 10 s instead of six for a stretch of 45 s.
+     */
+    private fun predictMix(net: BeatRunner, spect: FloatArray, dsp: SegmentAnalysis, originMs: Double, tail: Boolean): BeatPost.Times {
+        val frames = spect.size / BeatSpectrogram.MELS
+        val window = BeatPost.Window(net.frames)
+        fun frame(ms: Long) = ((ms - originMs) / 1000.0 * BeatPost.FPS).toInt()
+        val wanted = (BeatMapping.MIX_SECONDS * BeatPost.FPS).toInt()
+        val until = if (tail) (frame(dsp.soundEndMs) + EDGE).coerceIn(min(frames, window.stride), frames) else 0
+        val from = if (tail) max(0, until - wanted) else (frame(dsp.soundStartMs) - EDGE).coerceIn(0, max(0, frames - window.stride))
+        val starts = BeatPost.starts(from, if (tail) until else min(frames, from + wanted), window)
+        val outputs = starts.map { net.run(BeatPost.chunk(spect, frames, it, window)) }
+        return BeatPost.peaks(BeatPost.aggregate(outputs.map { it.first }, starts, frames, window),
+            BeatPost.aggregate(outputs.map { it.second }, starts, frames, window))
+    }
+    /** Frames read past the first or the last sound (a tenth of a second). */
+    private const val EDGE = 5
 
     private fun predictSpect(net: BeatRunner, spect: FloatArray): BeatPost.Times {
         val frames = spect.size / BeatSpectrogram.MELS

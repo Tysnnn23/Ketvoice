@@ -16,7 +16,8 @@ import kotlin.math.sqrt
  * description is all the tempo, beat and intro/outro analysis needs; the audio itself
  * is never kept.
  */
-internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey: Boolean = false, withTimbre: Boolean = false) {
+internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey: Boolean = false, withTimbre: Boolean = false,
+                            withVoice: Boolean = false) {
     private val decimation = max(1, (sampleRate / 11_025f).roundToInt())
     /** Rate of the mono signal the analysis works on. */
     val rate: Float = sampleRate.toFloat() / decimation
@@ -41,6 +42,9 @@ internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey:
     /** The colour of the sound for the song's sections (9.0, see [SongSections]), when wanted. */
     private val timbre: TimbreBands? = if (withTimbre) TimbreBands(rate / WINDOW) else null
 
+    /** Where somebody seems to sing (r12, see [SoundProfile]), when wanted. */
+    private val voice: VoiceGuess? = if (withVoice) VoiceGuess(sampleRate) else null
+
     private var flux = FloatArray(4096)
     private var low = FloatArray(4096)
     private var level = FloatArray(4096)
@@ -52,9 +56,11 @@ internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey:
         val view = buffer.duplicate().order(ByteOrder.LITTLE_ENDIAN)
         val count = max(1, channels)
         while (view.remaining() >= 2 * count) {
-            var sum = 0
-            for (c in 0 until count) sum += view.short.toInt()
+            val left = view.short.toInt(); val right = if (count > 1) view.short.toInt() else left
+            var sum = if (count > 1) left + right else left
+            for (c in 2 until count) sum += view.short.toInt()
             sample(sum / (32768f * count))
+            voice?.add(left / 32768f, right / 32768f)
         }
     }
 
@@ -114,6 +120,9 @@ internal class OnsetTracker(sampleRate: Int, private val channels: Int, withKey:
 
     fun snapshot(): OnsetEnvelope = OnsetEnvelope(flux.copyOf(frames), low.copyOf(frames), level.copyOf(frames), fps, ONSET_OFFSET / rate,
         chroma?.snapshot(), keyRead = chroma != null, timbre = timbre?.snapshot(), timbreFps = fps / TimbreBands.FRAMES)
+
+    /** The stretch by half seconds, from [startMs] in the title; null when the voice was not looked for. */
+    fun profile(startMs: Long): SoundProfile? = voice?.let { SoundProfile.of(it, startMs) }
 
     companion object {
         const val WINDOW = 512

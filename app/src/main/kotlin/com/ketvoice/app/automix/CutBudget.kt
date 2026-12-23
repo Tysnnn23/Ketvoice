@@ -96,7 +96,23 @@ internal object Endings {
     /** Under this, what follows the silence is let end, never blended. */
     const val SHORT_RESTART_MS = 8_000L
 
-    fun restarts(a: SegmentAnalysis?): Boolean = a != null && a.gapUntilMs >= 0 && a.gapUntilMs < a.soundEndMs
+    fun restarts(a: SegmentAnalysis?): Boolean = a != null && a.gapUntilMs >= 0 && a.gapUntilMs < a.soundEndMs && !(a.profile != null && whisper(a))
+
+    /** r12: what follows the silence stays this far under the title: a click, a hiss or the tail of a fade, not music that comes back. */
+    private const val WHISPER_DB = 25f
+    private fun whisper(a: SegmentAnalysis): Boolean {
+        val p = a.profile ?: return false
+        var at = a.gapUntilMs
+        while (at < a.soundEndMs) { if (p.levelAt(at.toDouble()) > p.body - WHISPER_DB) return false; at += SoundProfile.STEP_MS }
+        return true
+    }
+
+    /** r12: a stretch whose silence is followed by a whisper only ends where that silence begins; [a] itself otherwise. */
+    fun ended(a: SegmentAnalysis): SegmentAnalysis {
+        if (a.gapUntilMs < 0 || a.gapUntilMs >= a.soundEndMs || !whisper(a)) return a
+        val fall = minOf(a.fallMs, a.gapFromMs)
+        return a.copy(soundEndMs = a.gapFromMs, fallMs = fall, hardEnding = a.gapFromMs - fall < 1_500L, gapFromMs = -1, gapUntilMs = -1)
+    }
 
     /** The outgoing stretch seen from the end of its last silence; [a] itself when it has none. */
     fun afterGap(a: SegmentAnalysis): SegmentAnalysis {

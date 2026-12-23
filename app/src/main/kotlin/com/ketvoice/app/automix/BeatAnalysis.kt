@@ -71,7 +71,9 @@ internal data class SegmentAnalysis(
      * 9.0: the sections of this stretch as the phone reads them ([SongSections]); null when they were not looked for
      * (Light, Ketvoice Lite, a reading kept from before 9.0), empty when the stretch did not tell.
      */
-    val sections: List<SongStructure.Section>? = null
+    val sections: List<SongStructure.Section>? = null,
+    /** r12: the stretch by half seconds (level, likely singing), what [PlanTuner] foresees a transition with; null when not read. */
+    val profile: SoundProfile? = null
 ) {
     val beatMs: Float get() = if (bpm > 0f) 60_000f / bpm else 0f
     val hasBeat: Boolean get() = bpm > 0f && confidence >= MIN_CONFIDENCE

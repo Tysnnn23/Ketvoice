@@ -54,6 +54,16 @@ internal object BeatPost {
         return list.toIntArray()
     }
 
+    /** Start frames of the chunks that cover [from]..[until] of a longer piece (r12): one after the other from [from], the last brought back to end there. */
+    fun starts(from: Int, until: Int, window: Window): IntArray {
+        val list = ArrayList<Int>()
+        var s = from
+        while (s < until) { list += s - window.border; s += window.stride }
+        if (list.isEmpty()) list += from - window.border
+        if (list.size > 1) list[list.size - 1] = max(from, until - window.stride) - window.border
+        return list.toIntArray()
+    }
+
     /** The window's frames from [start] (zeros outside the piece) of a spectrogram of [MELS] values per frame. */
     fun chunk(spect: FloatArray, frames: Int, start: Int, window: Window = DEFAULT): FloatArray {
         val mels = BeatSpectrogram.MELS

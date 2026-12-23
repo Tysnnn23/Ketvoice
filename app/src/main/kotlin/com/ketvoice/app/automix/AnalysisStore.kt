@@ -28,7 +28,7 @@ internal class AnalysisTap(private val fromUs: Long, private val untilUs: Long, 
         var current = tracker
         // A jump (the seek that starts the reading, or a rebuffer) starts the reading again.
         if (current == null || sampleRate != rate || kotlin.math.abs(positionUs - expectedUs) > 40_000L) {
-            current = OnsetTracker(sampleRate, channels, withKey, withTimbre = sectionsOf != null)
+            current = OnsetTracker(sampleRate, channels, withKey, withTimbre = sectionsOf != null, withVoice = sectionsOf != null)
             tracker = current; rate = sampleRate; firstUs = positionUs
             beatPcm = if (beatTail != null) BeatPcm(sampleRate, channels, positionUs) else null
         }
@@ -45,7 +45,7 @@ internal class AnalysisTap(private val fromUs: Long, private val untilUs: Long, 
         // A reading that does not start where it was asked to is not trusted with positions.
         if (read.frames / read.fps < 6f || kotlin.math.abs(firstUs - fromUs) > 6_000_000L) return null
         val envelope = read.snapshot()
-        val signal = BeatAnalysis.analyze(envelope, firstUs / 1000L, thorough, hint)
+        val signal = BeatAnalysis.analyze(envelope, firstUs / 1000L, thorough, hint).copy(profile = read.profile(firstUs / 1000L))
         var mels: BeatModel.Mels? = null
         val beats = beatPcm?.let { BeatModel.refine(signal, it, beatTail == true) { read -> if (sectionsOf != null) mels = read } } ?: signal
         val ending = sectionsOf ?: return beats
@@ -202,9 +202,16 @@ internal object AnalysisStore {
         .put("s", a.startMs).put("l", a.lengthMs).put("b", a.bpm.toDouble()).put("p", a.beatAtMs).put("c", a.confidence.toDouble())
         .put("r", a.barOffset).put("d", a.loudnessDb.toDouble()).put("ss", a.soundStartMs).put("se", a.soundEndMs)
         .put("ri", a.riseMs).put("fa", a.fallMs).put("fo", a.fadeOut).put("he", a.hardEnding)
-        .put("k", a.key).put("ks", a.keyStrength.toDouble()).put("ph", a.phraseAtMs).put("h", a.tempoHint.toDouble()).put("an", a.analyser)
+        .put("k", a.key).put("ks", a.keyStrength.toDouble()).put("ph", a.phraseAtMs).put("h", a.tempoHint.toDouble()).put("an", a.analyser).put("bm", BEAT_READING)
         .put("gf", a.gapFromMs).put("gu", a.gapUntilMs).put("ac", a.activity.toDouble())
+        .also { o -> a.profile?.let { o.put("sp", it.encode()) } }
         .also { o -> a.sections?.let { o.put("sv", SECTIONS_VERSION).put("sc", SongSections.encode(it)) } }
+
+    /**
+     * r12: how the rhythm model read ("bm"). 2 = with its position table whole ([BeatRope]). A reading made with the
+     * unfinished one counts as made without the model: it is made again once, where the model may run.
+     */
+    internal const val BEAT_READING = 2
 
     /** 9.0: the version of the sections kept ("sv"); a reading without it, or of another version, has none. */
     internal const val SECTIONS_VERSION = 1
@@ -224,7 +231,7 @@ internal object AnalysisStore {
             o.optInt("k", MusicalKey.UNREAD).coerceIn(MusicalKey.UNREAD, 23), o.optDouble("ks", 0.0).toFloat().coerceIn(0f, 1f),
             o.optDouble("ph", -1.0).takeIf { it.isFinite() && it >= 0.0 && it <= end } ?: -1.0,
             o.optDouble("h", 0.0).toFloat().takeIf { it.isFinite() && it in 0f..400f } ?: 0f,
-            o.optInt("an", 0).coerceIn(0, SegmentAnalysis.BEAT_TRIED)).withGap(o)
+            if (o.optInt("bm", 1) >= BEAT_READING) o.optInt("an", 0).coerceIn(0, SegmentAnalysis.BEAT_TRIED) else 0).withGap(o)
     }
 
     /** 7.1 fields; readings saved before 7.1 have none (no gap, activity unknown). */
@@ -234,7 +241,7 @@ internal object AnalysisStore {
         val gap = from in startMs..end && until in from..end
         val activity = o.optDouble("ac", 0.0).toFloat().takeIf { it.isFinite() && it in 0f..1_000f } ?: 0f
         val sections = if (o.optInt("sv", 0) == SECTIONS_VERSION) SongSections.decode(o.optJSONArray("sc"), startMs, end) else null
-        return copy(gapFromMs = if (gap) from else -1L, gapUntilMs = if (gap) until else -1L, activity = activity, sections = sections)
+        return copy(gapFromMs = if (gap) from else -1L, gapUntilMs = if (gap) until else -1L, activity = activity, sections = sections, profile = SoundProfile.decode(o.optString("sp"), startMs))
     }
 }
 
