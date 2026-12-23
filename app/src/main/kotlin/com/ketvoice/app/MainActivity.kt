@@ -135,8 +135,8 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             val view = LocalView.current
-            val playback by Player.state.collectAsState()
-            val keepAwake = BuildConfig.IS_QUEST && com.ketvoice.app.data.AppSettings.questKeepAwake.value && playback.playWhenReady
+            val keepAwake = BuildConfig.IS_QUEST && com.ketvoice.app.data.AppSettings.questKeepAwake.value &&
+                com.ketvoice.app.ui.common.rememberNowPlaying().value.playWhenReady
             DisposableEffect(view, keepAwake) {
                 view.keepScreenOn = keepAwake
                 onDispose { view.keepScreenOn = false }

@@ -29,7 +29,7 @@ object ProviderConfig {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             while (true) {
                 runCatching {
-                    val c = URL(KetvoiceApi.BASE.replace("ketvoice-api", "ketvoice-content") + "/providers").openConnection() as HttpURLConnection
+                    val c = Net.open(KetvoiceApi.BASE.replace("ketvoice-api", "ketvoice-content") + "/providers")
                     val raw = try {
                         c.instanceFollowRedirects = false; c.connectTimeout = 8000; c.readTimeout = 12000
                         c.setRequestProperty("apikey", KetvoiceApi.ANON_KEY)

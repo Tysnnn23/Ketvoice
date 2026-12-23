@@ -63,7 +63,7 @@ fun DownloadsScreen() {
     val tasks by Downloader.tasks.collectAsState()
     val busy by Downloader.busy.collectAsState()
     val artwork by ArtworkRepo.covers.collectAsState()
-    val player by Player.state.collectAsState()
+    val playingId by remember { Player.state.pick { it.current?.id } }.collectPick()
     // 7.0: what « Hors ligne intelligent » downloaded carries « Auto »; Settings can open the list of those alone.
     val autoIds by SmartOffline.autoIds.collectAsState()
     val autoOnly = SmartOffline.showAutoOnly.value
@@ -109,7 +109,9 @@ fun DownloadsScreen() {
     val summary = remember(saved) { downloadSummary(saved) }
     val mosaic = remember(saved, artwork) { com.ketvoice.app.ui.library.downloadMosaic(saved) }
     val freeBytes = remember(saved) { runCatching { android.os.StatFs(context.filesDir.path).availableBytes }.getOrDefault(0L) }
-    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+    // 9.3: Android builds a number format of the language for each size; a page of titles asked dozens, again at each composition.
+    val sizes = remember(context, AppSettings.language.value) { HashMap<Long, String>() }
+    fun size(bytes: Long) = sizes.getOrPut(bytes) { android.text.format.Formatter.formatShortFileSize(context, bytes) }
     val showTitles = view == 0 || chosen != null || chosenArtist != null
     // 7.0: the playlists that hold downloaded titles, with how much of each is on the device.
     val lists by PlaylistStore.lists.collectAsState()
@@ -293,7 +295,7 @@ fun DownloadsScreen() {
                     contentType = { "download-row" }) { item ->
                     val track = item.track
                     SwipeTrackActions(track, if (Motion.reduced) Modifier else Modifier.animateItem(), enabled = !selecting) {
-                        SavedDownloadRow(item, player.current?.id == track.id, track.id in autoIds, selecting, track.id in selected,
+                        SavedDownloadRow(item, playingId == track.id, track.id in autoIds, selecting, track.id in selected,
                             cover = com.ketvoice.app.data.MediaOverrides.cover(track, artwork["t:${track.id}"] ?: track.coverUrl),
                             size = size(item.bytes), onMenu = { openTitleMenu(track, it) },
                             onClick = {
@@ -327,7 +329,7 @@ fun DownloadsScreen() {
         // ticked and offers « Tout » and « Annuler ».
         com.ketvoice.app.ui.common.CollectionTopBar(
             AppText.t(if (selected.size == 1) "1 sélectionné" else "${selected.size} sélectionnés"),
-            if (selecting) 1f else 0f, { if (selecting) { selecting = false; selected = emptyList() } else AppUi.closeOverlay() },
+            { if (selecting) 1f else 0f }, { if (selecting) { selecting = false; selected = emptyList() } else AppUi.closeOverlay() },
             titleTag = "downloads-selection-count") {
             if (selecting) {
                 val all = sections.saved.map { it.track.id }

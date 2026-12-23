@@ -135,7 +135,7 @@ object MusicApi {
         body: String? = null,
         headers: Map<String, String> = emptyMap()
     ): String? = try {
-        val c = (URL(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).openConnection() as HttpURLConnection).apply {
+        val c = Net.open(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).apply {
             requestMethod = method
             connectTimeout = 12_000
             readTimeout = 16_000
@@ -218,7 +218,7 @@ object MusicApi {
             val payload = JSONObject().put("videoId", videoId).put("contentCheckOk", true).put("racyCheckOk", true)
                 .put("context", JSONObject().put("client", JSONObject().put("clientName", name)
                     .put("clientVersion", version).put("hl", "fr").put("gl", "FR"))).toString()
-            val raw = try { CancellableConnection.use({ URL("https://www.youtube.com/youtubei/v1/player").openConnection() as HttpURLConnection }) { c ->
+            val raw = try { CancellableConnection.use({ Net.open("https://www.youtube.com/youtubei/v1/player?prettyPrint=false") }) { c ->
                 c.requestMethod = "POST"; c.doOutput = true; c.instanceFollowRedirects = false
                 c.connectTimeout = 6000; c.readTimeout = 8000
                 c.setRequestProperty("User-Agent", UA); c.setRequestProperty("Content-Type", "application/json")
@@ -380,13 +380,23 @@ object MusicApi {
         return bestMatch(fast, want) ?: bestMatch(withId, want)
     }
 
-    private fun normTitle(s: String): String = java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
-        .replace(Regex("\\p{M}"), "")
-        .replace(Regex("\\([^)]*\\)|\\[[^]]*]"), " ")
-        .replace(Regex("(feat\\.|ft\\.|featuring).*"), " ")
-        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-        .replace(Regex("\\s+"), " ")
-        .trim()
+    private val titleMarks = Regex("\\p{M}")
+    private val titleBrackets = Regex("\\([^)]*\\)|\\[[^]]*]")
+    private val titleGuests = Regex("(feat\\.|ft\\.|featuring).*")
+    private val titleSigns = Regex("[^\\p{L}\\p{N} ]")
+    private val titleSpaces = Regex("\\s+")
+    // 9.3: a tap in a long queue compares every one of its titles, on the main thread.
+    private val normTitles = Memo(2_048)
+
+    private fun normTitle(s: String): String = normTitles.get(s) {
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)
+            .replace(titleMarks, "")
+            .replace(titleBrackets, " ")
+            .replace(titleGuests, " ")
+            .replace(titleSigns, " ")
+            .replace(titleSpaces, " ")
+            .trim()
+    }
 
     private class LyricCacheEntry(val at: Long, val result: Pair<String, List<LyricLine>>?)
     private const val LYRIC_TTL = 10 * 60_000L

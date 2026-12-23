@@ -94,7 +94,7 @@ object LyricsSearch {
     /** Titles Genius finds by their lyrics (the words of [query] are sent to Genius). */
     suspend fun online(query: String, limit: Int = 5): List<Found> = withContext(Dispatchers.IO) {
         val url = URL("https://genius.com/api/search/lyric?per_page=$limit&q=" + URLEncoder.encode(query.trim().take(200), "UTF-8"))
-        val c = (url.openConnection() as HttpURLConnection).apply {
+        val c = Net.open(url).apply {
             connectTimeout = 5_000; readTimeout = 7_000; setRequestProperty("Accept", "application/json")
             setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Ketvoice")
         }

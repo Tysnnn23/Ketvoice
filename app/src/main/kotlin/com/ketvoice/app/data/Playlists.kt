@@ -54,7 +54,8 @@ object PlaylistStore {
     private val gson = Gson()
     /** Told synchronously after every committed change (inside the store's lock): the shared playlists' edit tracker. */
     @Volatile internal var sharedHook: ((List<LocalPlaylist>) -> Unit)? = null
-    fun init(context: Context) {
+    /** Synchronized (9.3): read beside the main thread as the app starts (StartWarmup); a caller that comes meanwhile waits for it. */
+    @Synchronized fun init(context: Context) {
         if (file != null) return
         val storage = AtomicFile(File(context.filesDir, "playlists-v1.json")); file = storage
         if (!storage.baseFile.exists() && !File(storage.baseFile.path + ".bak").exists()) return

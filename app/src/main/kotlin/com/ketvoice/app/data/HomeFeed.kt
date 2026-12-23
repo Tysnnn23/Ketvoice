@@ -15,9 +15,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLEncoder
 import kotlin.random.Random
 
@@ -36,6 +33,7 @@ object HomeFeed {
     private val _origin = MutableStateFlow("Sélections locales")
     val origin: StateFlow<String> = _origin
     @Volatile private var prefs: android.content.SharedPreferences? = null
+    private const val PREFS = "home-feed-v1"
     private const val YOUTUBE_KEY = "youtube-home"
 
     fun refreshYouTube() {
@@ -67,10 +65,9 @@ object HomeFeed {
      * 8.1: the YouTube Music home of the last start, shown at once while the remembered session is confirmed again.
      * If YouTube does not confirm it within a while, Ketvoice's own shelves come back (the saved copy stays for later).
      */
-    private fun showSavedYouTube(prefs: android.content.SharedPreferences, gson: Gson) {
+    private fun showSavedYouTube(home: List<HomeShelf>) {
         if (!AppSettings.personalizedYouTubeHome.value || !YouTubeMusicSession.remembered()) return
-        val saved = runCatching { gson.fromJson(prefs.getString(YOUTUBE_KEY, null) ?: return, Array<HomeShelf>::class.java).toList() }
-            .getOrNull()?.filter { it.tracks.isNotEmpty() }.orEmpty()
+        val saved = home.filter { it.tracks.isNotEmpty() }
         if (saved.isEmpty()) return
         showYouTube(saved)
         scope.launch {
@@ -99,10 +96,22 @@ object HomeFeed {
             .take(limit)
     }
 
+    /** What the last start saved: its titles, and the personal YouTube home. */
+    private class Saved(val pool: List<Track>, val youtube: List<HomeShelf>)
+    private var saved: Saved? = null
+
+    /** The saved Home, read once: beside the main thread as the app starts (StartWarmup, 9.3), or by the first that asks. */
+    @Synchronized private fun saved(prefs: android.content.SharedPreferences): Saved = saved ?: Saved(
+        runCatching { Gson().fromJson(prefs.getString("pool", "[]"), Array<Track>::class.java).toList() }.getOrDefault(emptyList()),
+        runCatching { Gson().fromJson(prefs.getString(YOUTUBE_KEY, null) ?: "[]", Array<HomeShelf>::class.java).toList() }.getOrDefault(emptyList())
+    ).also { saved = it }
+
+    internal fun warm(context: Context) { if (!started) saved(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) }
+
     fun start(context: Context) {
         if (started) return
         started = true
-        val prefs = context.getSharedPreferences("home-feed-v1", Context.MODE_PRIVATE)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         this.prefs = prefs
         val gson = Gson()
         val previous = prefs.getStringSet("previous", emptySet()).orEmpty().toSet()
@@ -128,7 +137,8 @@ object HomeFeed {
             if (!personal) _shelves.value = localShelves
             localShelves
         }
-        val cached = runCatching { gson.fromJson(prefs.getString("pool", "[]"), Array<Track>::class.java).toList() }.getOrDefault(emptyList())
+        val stored = saved(prefs)
+        val cached = stored.pool
         if (cached.isNotEmpty()) {
             updateLocal(cached, cached, ListeningHistory.tracks.value)
             _albums.value = cached.filter { !it.albumId.isNullOrBlank() && it.albumId!!.all(Char::isDigit) }
@@ -136,7 +146,8 @@ object HomeFeed {
                     Album(it.albumId!!, it.album, it.artist, "Sortie du catalogue", it.coverUrl)
                 }
         }
-        showSavedYouTube(prefs, gson)
+        showSavedYouTube(stored.youtube)
+        synchronized(this) { saved = null }
         // 8.1: the personal YouTube home is asked beside the catalogue, no longer after it.
         refreshYouTube()
         scope.launch {
@@ -158,7 +169,7 @@ object HomeFeed {
                     .ifEmpty { defaults.shuffled(random).take(3) }
                 val fetched = coroutineScope {
                     val personalized = async { coroutineScope {
-                        artists.map { artist -> async { search("artist:\"$artist\"") } }.flatMap { it.await() }
+                        artists.map { artist -> async { byArtist(artist) } }.flatMap { it.await() }
                     } }
                     val fresh = async { search(defaults.filterNot { it in artists }.random(random)) }
                     personalized.await() to fresh.await()
@@ -185,15 +196,18 @@ object HomeFeed {
         }
     }
 
-    private fun search(query: String): List<Track> {
-        var c: HttpURLConnection? = null
-        return try {
-            c = URL(ProviderConfig.publicUrl("https://api.deezer.com/search?q=${URLEncoder.encode(query, "UTF-8")}&limit=35") ?: return emptyList())
-                .openConnection() as HttpURLConnection
-            c.connectTimeout = 6000; c.readTimeout = 9000
-            if (c.responseCode !in 200..299) return emptyList()
-            val data = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optJSONArray("data") ?: return emptyList()
-            CatalogRepo.parseTracks(data)
-        } catch (_: Exception) { emptyList() } finally { c?.disconnect() }
+    /**
+     * The titles of [artist] in the catalogue. 9.3: the catalogue no longer understands `artist:"…"` (it searches those very
+     * words: a mix « for you » of strangers, or one title): the name itself is asked, and only titles of that artist are
+     * kept while there are enough of them.
+     */
+    private fun byArtist(artist: String): List<Track> {
+        val found = search(artist)
+        val key = MediaOverrides.normalize(artist)
+        val own = found.filter { MediaOverrides.normalize(it.artist).let { name -> name == key || name.startsWith("$key ") } }
+        return own.ifEmpty { found }
     }
+
+    private fun search(query: String): List<Track> =
+        runCatching { CatalogRepo.parseTracks(CatalogRepo.get("search?q=${URLEncoder.encode(query, "UTF-8")}&limit=35")?.optJSONArray("data")) }.getOrDefault(emptyList())
 }

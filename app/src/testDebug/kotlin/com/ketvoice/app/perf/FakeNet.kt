@@ -26,8 +26,9 @@ object FakeNet {
     val calls = ConcurrentLinkedQueue<Call>()
     @Volatile private var epoch = System.nanoTime()
 
-    fun reset(r: (url: String, method: String, body: String) -> Answer?) { calls.clear(); epoch = System.nanoTime(); route = r; install() }
-    fun off() { route = null }
+    fun reset(r: (url: String, method: String, body: String) -> Answer?) { calls.clear(); epoch = System.nanoTime(); route = r; install()
+        com.ketvoice.app.data.Net.opener = { (it.openConnection() as HttpURLConnection) } }
+    fun off() { route = null; com.ketvoice.app.data.Net.opener = { com.ketvoice.app.data.NetConnection(com.ketvoice.app.data.Net.client, it) } }
     fun count(part: String) = calls.count { part in it.url }
     private fun nowMs() = (System.nanoTime() - epoch) / 1_000_000
 

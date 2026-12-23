@@ -44,3 +44,18 @@ internal class RecentAnswers<V>(private val keepMs: Long, private val max: Int =
 
     fun clear() = synchronized(this) { kept.clear() }
 }
+
+/**
+ * 9.3: what a pure function answered for the texts asked lately ([max] at most, then it starts again). For names
+ * normalised in composition or for a whole queue at a tap: 90 KB of garbage and a dozen patterns per cover before.
+ */
+internal class Memo(private val max: Int) {
+    private val kept = java.util.concurrent.ConcurrentHashMap<String, String>()
+    fun get(text: String, work: () -> String): String {
+        kept[text]?.let { return it }
+        val value = work()
+        if (kept.size >= max) kept.clear()
+        kept[text] = value
+        return value
+    }
+}

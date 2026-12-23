@@ -15,8 +15,9 @@ object PublicationApi {
     private const val BASE = "$ROOT/functions/v1/ketvoice-content"
     private fun enc(value: String) = URLEncoder.encode(value, "UTF-8")
 
-    private fun connection(url: String, method: String, admin: String? = null): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
+    /** [upload]: sent as it is read, with its progress, over the platform's own connection. */
+    private fun connection(url: String, method: String, admin: String? = null, upload: Boolean = false): HttpURLConnection =
+        (if (upload) URL(url).openConnection() as HttpURLConnection else Net.open(url)).apply {
             requestMethod = method; connectTimeout = 12_000; readTimeout = 90_000
             instanceFollowRedirects = false
             setRequestProperty("apikey", KetvoiceApi.ANON_KEY)
@@ -296,7 +297,7 @@ object PublicationApi {
     private suspend fun multipartOnce(path: String, meta: JSONObject, files: List<Pair<String, File>>, onProgress: (Int) -> Unit): JSONObject = withContext(Dispatchers.IO) {
         val token = PublisherSession.token()
         val boundary = "Ketvoice${UUID.randomUUID()}"
-        val c = connection("$BASE$path", "POST", token)
+        val c = connection("$BASE$path", "POST", token, upload = true)
         val total = files.sumOf { it.second.length() }.coerceAtLeast(1)
         var sent = 0L
         try {

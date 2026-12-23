@@ -188,13 +188,8 @@ internal fun ArtistPageFrame(request: AppUi.ArtistRequest, page: ArtistPage?, lo
                 fontWeight = FontWeight.Bold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(start = 4.dp))
             else Spacer(Modifier.weight(1f))
-            if (tracks.isNotEmpty()) Box(Modifier.graphicsLayer { alpha = collapse.value }
-                .then(if (collapse.value < .98f) Modifier.clearAndSetSemantics {} else Modifier)) {
-                com.ketvoice.app.ui.common.LiquidGlassButton({ Player.setShuffle(false); Player.playQueue(tracks) },
-                    Modifier.size(44.dp), enabled = collapse.value >= .98f) {
-                    com.ketvoice.app.ui.common.Icon(KetIcons.Play, "Lecture", tint = theme.accent, modifier = Modifier.size(20.dp))
-                }
-            }
+            if (tracks.isNotEmpty()) com.ketvoice.app.ui.common.CollapsedPlayButton({ collapse.value },
+                { Player.setShuffle(false); Player.playQueue(tracks) }, theme.accent, 44.dp, 20.dp)
             com.ketvoice.app.ui.common.GlassButtonPad(padActions, height = 44.dp, captured = true, tag = "artist-actions")
         }
     }
@@ -222,7 +217,7 @@ private fun ArtistPageContent(data: ArtistPage, listState: androidx.compose.foun
                               onTone: (androidx.compose.ui.graphics.Color?) -> Unit) {
     val theme = LocalTheme.current
     val art by ArtworkRepo.covers.collectAsState()
-    val player by Player.state.collectAsState()
+    val player by com.ketvoice.app.ui.common.rememberNowPlaying()
     val artwork = rememberArtistArtwork(data.artist.name, revision)
     var expanded by remember(data.artist.id) { mutableStateOf(false) }
     val latest = remember(data.albums) { ArtistDiscography.latest(data.albums) }
@@ -238,7 +233,7 @@ private fun ArtistPageContent(data: ArtistPage, listState: androidx.compose.foun
         val row: @Composable (Track, Int) -> Unit = { track, index ->
             com.ketvoice.app.ui.common.SwipeTrackActions(track) {
                 com.ketvoice.app.ui.common.TrackRow(track, MediaOverrides.cover(track, art["t:${track.id}"] ?: track.coverUrl),
-                    player.current?.id == track.id, player.isPlaying, { Player.playQueue(data.tracks, index) }, rank = index + 1)
+                    player.track?.id == track.id, player.isPlaying, { Player.playQueue(data.tracks, index) }, rank = index + 1)
             }
         }
         LazyColumn(Modifier.fillMaxSize().testTag("artist-list"), state = listState, contentPadding = PaddingValues(bottom = bottom)) {

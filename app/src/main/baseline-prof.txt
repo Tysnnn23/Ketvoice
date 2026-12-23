@@ -2,8 +2,9 @@
 #
 # Hand-written rules (not captured from a device run): they ask ART to compile ahead
 # of time the code that every launch and the first scroll go through, instead of
-# interpreting it. Compose, Media3 and Coil ship their own profiles; this file only
-# covers Ketvoice's packages. H = hot, S = startup, P = post-startup.
+# interpreting it. Compose and Coil ship their own profiles; Media3, the glass (backdrop), Gson and OkHttp do not
+# (9.3: checked in the compiled profile), so their rules are at the end. H = hot, S = startup, P = post-startup.
+# BaselineProfileTest checks that every line still names something that exists.
 HSPLcom/ketvoice/app/KetvoiceApp;->**(**)**
 HSPLcom/ketvoice/app/MainActivity;->**(**)**
 HSPLcom/ketvoice/app/MainActivityKt;->**(**)**
@@ -61,3 +62,28 @@ Lcom/ketvoice/app/theme/**;
 # full speed from the first second, instead of being interpreted until the JIT has warmed up.
 HPLcom/ketvoice/app/**;->**(**)**
 Lcom/ketvoice/app/**;
+# 9.3: the libraries every start, every sound and every request go through, which carry no profile of their own.
+HSPLcom/kyant/backdrop/**;->**(**)**
+Lcom/kyant/backdrop/**;
+HSPLcom/google/gson/**;->**(**)**
+HPLokhttp3/**;->**(**)**
+HPLokio/**;->**(**)**
+HPLandroidx/media3/common/**;->**(**)**
+HPLandroidx/media3/database/**;->**(**)**
+HPLandroidx/media3/datasource/**;->**(**)**
+HPLandroidx/media3/decoder/**;->**(**)**
+HPLandroidx/media3/exoplayer/**;->**(**)**
+HPLandroidx/media3/extractor/**;->**(**)**
+HPLandroidx/media3/session/**;->**(**)**
+Landroidx/media3/common/**;
+Landroidx/media3/datasource/**;
+Landroidx/media3/exoplayer/**;
+Landroidx/media3/session/**;
+# The start's readings beside the main thread, and their coroutines.
+HSPLcom/ketvoice/app/util/StartWarmup;->**(**)**
+HSPLcom/ketvoice/app/data/ListeningHistory;->**(**)**
+HSPLcom/ketvoice/app/data/PlaylistStore;->**(**)**
+HSPLcom/ketvoice/app/data/MediaOverrides;->**(**)**
+HSPLcom/ketvoice/app/data/PermanentImageInterceptor;->**(**)**
+HSPLcom/ketvoice/app/data/CanvasRepo;->**(**)**
+HSPLcom/ketvoice/app/player/AudioCache;->**(**)**

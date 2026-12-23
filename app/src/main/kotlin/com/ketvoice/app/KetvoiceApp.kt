@@ -7,7 +7,9 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import java.io.File
 
-class KetvoiceApp : Application(), ImageLoaderFactory {
+class KetvoiceApp : Application(), ImageLoaderFactory, androidx.work.Configuration.Provider {
+
+    override fun getWorkManagerConfiguration(): androidx.work.Configuration = androidx.work.Configuration.Builder().build()
 
     companion object {
         @JvmStatic
@@ -42,6 +44,8 @@ class KetvoiceApp : Application(), ImageLoaderFactory {
         if (android.os.Build.FINGERPRINT != "robolectric") com.ketvoice.app.data.AppText.warm(this)
         // The settings and the lists the first screen reads are loaded beside the main thread, which would wait for them.
         com.ketvoice.app.util.PrefsWarmup.start(this)
+        // (Not in host tests, which set these lists themselves.)
+        if (android.os.Build.FINGERPRINT != "robolectric") com.ketvoice.app.util.StartWarmup.start(this)
         // 8.1: the downloads folder too (each title's description, sizes and dates), read once the first screen asks.
         runCatching { com.ketvoice.app.data.Downloader.warm(this) }
         // What the first screen does not need starts after it: a few seconds later in Lite, 1.5 s later elsewhere (6.2.2).
@@ -110,7 +114,7 @@ class KetvoiceApp : Application(), ImageLoaderFactory {
         val dir = File(filesDir, "images").apply { if (!exists()) mkdirs() }
         return ImageLoader.Builder(this)
             .components {
-                add(com.ketvoice.app.data.PermanentImageInterceptor(this@KetvoiceApp))
+                add(com.ketvoice.app.data.PermanentImageInterceptor(this@KetvoiceApp).also { com.ketvoice.app.data.PermanentImageInterceptor.shared = it })
                 // No picture is decoded larger than the screen (LiteTuning.decodeBoundPx; every edition since 6.6).
                 val metrics = resources.displayMetrics
                 LiteTuning.decodeBoundPx(maxOf(metrics.widthPixels, metrics.heightPixels))?.let { add(DecodeBound(it)) }

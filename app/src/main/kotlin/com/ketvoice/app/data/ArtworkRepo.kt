@@ -33,21 +33,23 @@ object ArtworkRepo {
     private val inFlight = mutableSetOf<String>()
     private val failedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
-    fun init(ctx: Context) {
+    @Synchronized fun init(ctx: Context) {
         if (loaded) return
         loaded = true
         context = ctx.applicationContext
         val p = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val map = mutableMapOf<String, String>()
+        val map = HashMap<String, String>()
+        val saved = ctx.filesDir.canonicalPath + java.io.File.separator
         p.all.forEach { (k, v) ->
             if (v is String && v.startsWith("https://")) map[k] = v
             else if (v is String && v.startsWith("file://")) {
                 val file = runCatching { java.io.File(android.net.Uri.parse(v).path!!).canonicalFile }.getOrNull()
-                if (file != null && file.isFile && file.path.startsWith(ctx.filesDir.canonicalPath + java.io.File.separator)) map[k] = v
+                if (file != null && file.isFile && file.path.startsWith(saved)) map[k] = v
             }
             else if (v is String && v.isBlank()) p.edit().remove(k).apply()
         }
-        _covers.value = map
+        // The downloads may have been read first: their covers stay.
+        _covers.update { map + it }
     }
 
     fun coverForTrack(track: Track): String? = MediaOverrides.cover(track, _covers.value["t:${track.id}"] ?: track.coverUrl)
@@ -64,10 +66,15 @@ object ArtworkRepo {
         synchronized(inFlight) { tracks.forEach { inFlight.remove(it.id) } }
         failedAt.keys.removeAll(tracks.map { it.id }.toSet())
     }
-    fun acceptOfflineCover(id: String, file: java.io.File) {
-        val value = android.net.Uri.fromFile(file).toString()
-        context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.putString("t:$id", value)?.apply()
-        _covers.update { it + ("t:$id" to value) }
+    fun acceptOfflineCover(id: String, file: java.io.File) = acceptOfflineCovers(mapOf(id to file))
+
+    /** The saved covers of the downloads, in one change (9.3: each title copied the whole map, and wrote it, at every start). */
+    fun acceptOfflineCovers(files: Map<String, java.io.File>) {
+        val known = _covers.value
+        val fresh = files.entries.associate { (id, file) -> "t:$id" to android.net.Uri.fromFile(file).toString() }.filter { known[it.key] != it.value }
+        if (fresh.isEmpty()) return
+        context?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.apply { fresh.forEach { (k, v) -> putString(k, v) } }?.apply()
+        _covers.update { it + fresh }
     }
     fun removeOfflineCover(id: String) {
         val key = "t:$id"
@@ -84,6 +91,21 @@ object ArtworkRepo {
         else { editor?.remove(key)?.apply(); _covers.update { it - key } }
     }
     fun coverForAlbum(album: Album): String? = MediaOverrides.albumCover(album.title, album.artist, _covers.value["a:${album.id}"] ?: album.coverUrl)
+
+    /**
+     * Covers found close together are shown together (9.3): each one published alone copied the whole map and composed
+     * every page that lists titles, up to dozens of times as a page filled.
+     */
+    private fun found(key: String, url: String) {
+        val first = synchronized(fresh) { fresh.isEmpty().also { fresh[key] = url } }
+        if (first) scope.launch {
+            delay(TOGETHER_MS)
+            val ready = synchronized(fresh) { HashMap(fresh).also { fresh.clear() } }
+            _covers.update { it + ready }
+        }
+    }
+    private val fresh = HashMap<String, String>()
+    private const val TOGETHER_MS = 80L
 
     fun enrich(tracks: List<Track>) {
         val ctx = context ?: return
@@ -112,7 +134,7 @@ object ArtworkRepo {
                                 }.getOrNull() ?: ""
                                 if (url.isNotEmpty()) {
                                     prefs.edit().putString("t:${track.id}", url).apply()
-                                    _covers.update { it + ("t:${track.id}" to url) }
+                                    found("t:${track.id}", url)
                                     failedAt.remove(track.id)
                                 } else {
                                     failedAt[track.id] = System.currentTimeMillis()
@@ -218,7 +240,7 @@ object ArtworkRepo {
     }
 
     private fun fetch(url: String): String? = try {
-        val c = (URL(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).openConnection() as HttpURLConnection).apply {
+        val c = Net.open(ProviderConfig.publicUrl(url) ?: error("Provider disabled")).apply {
             connectTimeout = 10_000
             readTimeout = 14_000
             setRequestProperty("User-Agent", UA)
