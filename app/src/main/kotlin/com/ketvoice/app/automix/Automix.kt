@@ -443,7 +443,9 @@ internal object Automix {
             // 7.6 (voice76): the listener's volume keyframes of this pair, played by the decks' automations.
             // No new local here: this method stays under Android's register limit (see 6.1.2 above).
             .let { p -> if (!p.mixes) p else MixPointStore.pair(current.id, next.track.id)?.keys?.takeIf { it.isNotEmpty() }?.let { p.copy(keys = it) } ?: p }
-        var plan = planFor(effects = clockOk)
+        // Weighing a few hundred places (PlanTuner) is done beside the main thread; the plans below, without beats or effects, are not weighed.
+        var plan = withContext(Dispatchers.Default) { planFor(effects = clockOk) }
+        if (!valid()) return false
         if (!plan.mixes) return skip(plan.reason)
         // The incoming voice alone is only rendered when this pair may be mixed voice over instrumental.
         val wantVocals = Mashup.fits(plan)
