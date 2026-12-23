@@ -159,12 +159,14 @@ internal object LoopBlend {
             if (end - (start + length) > settings.skippableOutroMs) continue
             val beat = pulse(a)
             val room = out.durationMs - END_MARGIN_MS - start
-            val count = counts.firstOrNull { it >= MIN_BEATS && it * beat <= room } ?: continue
-            val overlap = (count * beat).roundToLong()
             val firstBeat = b.beatAtOrAfter(b.soundStartMs - 20.0)
             val firstBar = if (b.barOffset >= 0) b.barAtOrAfter(b.soundStartMs - 20.0) else firstBeat
             val inMs = (if (firstBar - firstBeat <= b.beatMs * 1.05) firstBar else firstBeat).roundToLong().coerceAtLeast(0L)
-            val outMs = start.roundToLong()
+            // r12: a title that enters on a pickup comes in as many beats into the loop as it is into its own bar, so that the first beats meet.
+            val pickup = if (b.barOffset >= 0 && abs(b.beatMs / rate - a.beatMs) <= a.beatMs * .02f) BlendFit.barIndex(b, inMs.toDouble()) * a.beatMs.toDouble() else 0.0
+            val count = counts.firstOrNull { it >= MIN_BEATS && it * beat <= room - pickup } ?: continue
+            val overlap = (count * beat).roundToLong()
+            val outMs = (start + pickup).roundToLong()
             return MixPlan(MixKind.Beatmatch, outMs = outMs, inMs = inMs, overlapMs = overlap, rate = rate,
                 swapMs = BlendFit.swapBeat(a, outMs + overlap / 2.0).roundToLong(), gain = gain, outGain = BlendFit.outGain(a, b),
                 beatMs = beat.toFloat(), reason = "loop $beats beats", variant = variant,

@@ -168,5 +168,14 @@ class PlanTunerTest {
         same(MixContext(), MixSettings(intensity = 0)); same(MixContext(), MixSettings(), exit = 180_000)
     }
 
+    /** « Boucle »: a title that enters on the third beat of its bar meets the looped bars two beats in, first beat on first beat. */
+    @Test fun aPickupMeetsTheLoopedBars() {
+        val a = SegmentAnalysis(155_000, 45_000, 120f, 155_000.0, .9f, 0, -14f, 155_000, 199_000, 155_000, 183_000, true, false)
+        val b = SegmentAnalysis(0, 40_000, 120f, 0.0, .9f, 2, -14f, 0, 40_000, 0, 40_000)
+        val p = TransitionPlanner.plan(MixFacts(duration, a, vocalEndMs = 165_000), MixFacts(duration, b, vocalStartMs = 30_000), MixContext(), MixSettings())
+        assertTrue("$p", p.loopUs > 0L)
+        assertEquals(BlendFit.barIndex(b, p.inMs.toDouble()), BlendFit.barIndex(a, p.outMs.toDouble()))
+    }
+
     @Test fun theSamePairAlwaysGivesTheSamePlan() = assertEquals(plan(ending(120f), start(123f)), plan(ending(120f), start(123f)))
 }
