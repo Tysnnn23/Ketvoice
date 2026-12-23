@@ -3,6 +3,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.security.MessageDigest
 import java.io.File
+import java.io.RandomAccessFile
 import java.util.Base64
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
@@ -396,6 +397,31 @@ abstract class BeatModelAsset : DefaultTask() {
         if (!tmp.renameTo(target)) throw GradleException("Ketmix rhythm model: cannot write $target")
     }
 
+    // The published export left the last 200 of the 500 rows of its rotary position table empty (see automix/BeatRope.kt,
+    // which does the same for a downloaded file): they are written here, so that the app runs the model straight from
+    // its APK without a copy in memory. BeatRopeTest checks that both give the same bytes.
+    private fun half(v: Double): Int {
+        val m = Math.abs(v)
+        var e = if (m == 0.0) -14 else Math.max(-14, Math.getExponent(m))
+        var f = Math.rint(m * Math.pow(2.0, (10 - e).toDouble())).toInt()
+        if (f == 2048) { f = 1024; e++ }
+        return (if (v < 0) 0x8000 else 0) or (if (f < 1024) f else ((e + 15) shl 10) or (f - 1024))
+    }
+
+    private fun completePositions(model: File) = RandomAccessFile(model, "rw").use { file ->
+        val table = { value: (Double) -> Double ->
+            ByteArray(200 * 32 * 2).also { bytes ->
+                for (row in 0 until 200) for (k in 0 until 32) {
+                    val h = half(value((row + 300) * Math.pow(10_000.0, -(k / 2) * 2.0 / 32)))
+                    val at = 2 * (row * 32 + k)
+                    bytes[at] = h.toByte(); bytes[at + 1] = (h shr 8).toByte()
+                }
+            }
+        }
+        file.seek(18_095_764L + 300 * 64); file.write(table { Math.sin(it) })
+        file.seek(18_127_776L + 300 * 64); file.write(table { Math.cos(it) })
+    }
+
     @TaskAction
     fun fetch() {
         val out = packaged()
@@ -404,6 +430,7 @@ abstract class BeatModelAsset : DefaultTask() {
         try {
             if (!good(cached)) { cached.delete(); download(cached) }
             cached.copyTo(out, overwrite = true)
+            completePositions(out)
             logger.lifecycle("Ketmix rhythm model packaged: ${out.length()} bytes, SHA-256 ${sha256.get()}")
         } catch (failure: Exception) {
             if (required.get()) throw GradleException("Ketmix rhythm model could not be fetched (${failure.message}). " +
