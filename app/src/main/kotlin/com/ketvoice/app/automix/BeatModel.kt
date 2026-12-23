@@ -162,15 +162,15 @@ internal object BeatModel {
      * [mels] is handed the frames the model read, when it ran.
      */
     fun refine(dsp: SegmentAnalysis, pcm: BeatPcm, tail: Boolean, mels: ((Mels) -> Unit)? = null): SegmentAnalysis {
-        val read = runCatching { pcm.window(tail)?.let { (samples, originMs) -> read(dsp, samples, originMs, mels) } }.getOrNull()
-        return BeatMapping.merge(dsp, read)
+        return runCatching { pcm.window(tail)?.let { (samples, originMs) -> read(dsp, samples, originMs, tail, mels) } }.getOrNull()
+            ?: BeatMapping.merge(dsp, null)
     }
 
-    private fun read(dsp: SegmentAnalysis, samples: FloatArray, originMs: Double, mels: ((Mels) -> Unit)?): SegmentAnalysis? =
+    private fun read(dsp: SegmentAnalysis, samples: FloatArray, originMs: Double, tail: Boolean, mels: ((Mels) -> Unit)?): SegmentAnalysis? =
         open()?.use { net ->
             val spect = BeatSpectrogram.compute(samples)
             mels?.invoke(Mels(spect, originMs))
-            BeatMapping.segment(predictSpect(net, spect), dsp, originMs)
+            BeatMapping.read(predictSpect(net, spect), dsp, originMs, tail)
         }
 
     internal fun predict(net: BeatRunner, samples: FloatArray): BeatPost.Times = predictSpect(net, BeatSpectrogram.compute(samples))

@@ -117,6 +117,8 @@ def score(row):
     p = row["plan"]
     s = dict(knows=row["knows"], list=row["list"], style=row["style"], index=row["index"], out=row["out"], into=row["in"], kind=p["kind"],
              reason=p["reason"], overlapMs=p["overlapMs"], bridge=p["bridge"], loop=p["loopUs"] > 0, cut=p["cut"])
+    # Excerpts (Music Delta, 13-42 s) are not songs: report.py leaves their pairs out.
+    s["shortest"] = min(row["outDurationMs"], row["inDurationMs"]) / 1000
     if "audio" not in row:
         return s | dict(mixes=False)
     rate, begin = row["rateHz"], row["fromMs"]

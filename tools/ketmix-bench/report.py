@@ -52,7 +52,7 @@ def table(rows):
     return out
 
 
-data = {n: [json.loads(v) for v in open(Path(p) / "scores.jsonl")] for n, p in runs}
+data = {n: [r for f in p.split(",") for r in map(json.loads, open(Path(f) / "scores.jsonl")) if r.get("shortest", 99) >= 60] for n, p in runs}
 for knows in ("none", "lyrics", "stems"):
     if wanted and knows not in wanted:
         continue

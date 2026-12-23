@@ -16,37 +16,100 @@ internal object BeatMapping {
     private const val MIN_BEATS = 8
     /** A beat within this part of a beat period of the regular grid is on the grid. */
     private const val ON_GRID = .12
+    /** The part of an ending or of a start a mix is played in: the grid is fitted there, a band's drift over the rest of the stretch left out. */
+    const val MIX_SECONDS = 24.0
+    /** Fitted from this many of the beats at most, spread over the zone. */
+    private const val SEEDS = 8
 
     /** A regular grid fitted to beats: time of the beat at the middle of the stretch and the period, in seconds. */
     class Grid(val anchor: Double, val period: Double, val regularity: Double)
 
-    /** Beats of one stretch ([originMs]: where in the title the first frame of the spectrogram is) as a [SegmentAnalysis] built on [base]; null when there is no steady beat. */
-    fun segment(times: BeatPost.Times, base: SegmentAnalysis, originMs: Double): SegmentAnalysis? {
-        val grid = fit(times.beats) ?: return null
-        val folded = fold(grid, times.downbeats, base)
+    /**
+     * Beats of one stretch ([originMs]: where in the title the first frame of the spectrogram is) as a [SegmentAnalysis]
+     * built on [base]; null when there is no steady beat. [ending]: the stretch is a title's end (true) or start (false),
+     * whose grid is fitted where a mix is played; null = over the whole stretch.
+     */
+    fun segment(times: BeatPost.Times, base: SegmentAnalysis, originMs: Double, ending: Boolean? = null): SegmentAnalysis? {
+        val zone = zone(base, originMs, ending)
+        val near = times.beats.within(zone)
+        val grid = fit(near, if (base.tempoHint > 0f) 60.0 / base.tempoHint else 0.0) ?: return null
+        val folded = fold(grid, times.downbeats)
         val bpm = (60.0 / folded.period).toFloat()
         if (bpm !in BeatAnalysis.MIN_BPM..BeatAnalysis.MAX_BPM) return null
-        val bar = barOffset(folded, times.downbeats)
+        val bar = barOffset(folded, times.downbeats.within(zone))
         return base.copy(
             bpm = bpm, beatAtMs = originMs + folded.anchor * 1000.0, confidence = folded.regularity.toFloat(),
             barOffset = bar, phraseAtMs = -1.0, analyser = SegmentAnalysis.BEAT_THIS)
     }
 
-    /** Median inter-beat interval, then a least-squares line through the beats that agree with it. */
-    fun fit(beats: DoubleArray): Grid? {
+    private fun DoubleArray.within(zone: ClosedFloatingPointRange<Double>) = filter { it in zone }.toDoubleArray()
+
+    /** The part of the stretch a mix is played in, in seconds from [originMs]. */
+    private fun zone(a: SegmentAnalysis, originMs: Double, ending: Boolean?): ClosedFloatingPointRange<Double> {
+        val from = (a.soundStartMs - originMs) / 1000.0 - .1; val until = (a.soundEndMs - originMs) / 1000.0 + .1
+        return when (ending) {
+            true -> max(from, until - MIX_SECONDS)..until
+            false -> from..min(until, from + MIX_SECONDS)
+            null -> Double.NEGATIVE_INFINITY..Double.POSITIVE_INFINITY
+        }
+    }
+
+    /**
+     * r12: the regular grid that explains the most of these beats. A network misses beats, adds some between two and
+     * changes octave in a quiet bar; the median gap and one line through all of them then lose count. Here every likely
+     * period (quartiles of the gaps, [hint], their halves and doubles) is grown from several beats outwards, following
+     * the beats it meets, and the grid that has a beat at most of its places and few beats elsewhere is kept. On the
+     * tuning songs the grids within 25 ms of the reference went from 77 to 109 of 150, those off it from 17 to 5.
+     */
+    fun fit(beats: DoubleArray, hint: Double = 0.0): Grid? {
         if (beats.size < MIN_BEATS) return null
         val gaps = DoubleArray(beats.size - 1) { beats[it + 1] - beats[it] }.sorted()
-        val period = gaps[gaps.size / 2]
-        if (period < .25 || period > 1.2) return null
-        val index = IntArray(beats.size) { ((beats[it] - beats[0]) / period).roundToInt() }
-        val near = beats.indices.filter { abs(beats[it] - (beats[0] + index[it] * period)) < period * .35 }
-        if (near.size < MIN_BEATS) return null
-        val (a, b) = line(near.map { index[it].toDouble() }, near.map { beats[it] })
-        val inliers = beats.indices.count { abs(beats[it] - (a + b * index[it])) < ON_GRID * b }
-        val regularity = (inliers.toDouble() / beats.size) * min(1.0, beats.size / 12.0)
-        val middle = index[beats.size / 2]
-        return Grid(a + b * middle, b, regularity)
+        val periods = (listOf(gaps[gaps.size / 4], gaps[gaps.size / 2], gaps[gaps.size * 3 / 4]) + listOfNotNull(hint.takeIf { it > 0.0 })).distinct()
+        var best: Grid? = null; var bestScore = 0.0
+        for (p in periods) for (m in doubleArrayOf(.5, 1.0, 2.0)) {
+            val period = p * m
+            if (period < .25 || period > 1.2) continue
+            for (seed in beats.indices step max(1, beats.size / SEEDS)) {
+                val grid = grow(beats, beats[seed], period) ?: continue
+                // A tie between a tempo and its double or half goes to the one most music is counted at.
+                val octaves = kotlin.math.ln(60.0 / grid.period / 115.0) / kotlin.math.ln(2.0) / 1.2
+                val score = grid.regularity * kotlin.math.exp(-.5 * octaves * octaves)
+                if (score > bestScore) { bestScore = score; best = grid }
+            }
+        }
+        return best
     }
+
+    /** The grid through [seed] near [period], stretched outwards over the beats it meets; null when it loses them. */
+    private fun grow(beats: DoubleArray, seed: Double, period: Double): Grid? {
+        var a = seed; var b = period
+        for ((turn, reach) in REACH.withIndex()) {
+            val tolerance = b * if (turn < 4) ON_GRID else .09
+            val x = ArrayList<Double>(); val y = ArrayList<Double>()
+            for (t in beats) {
+                val k = Math.rint((t - a) / b)
+                if (abs(t - a - k * b) < tolerance && abs(t - a) <= reach * 1.5 + b) { x += k; y += t }
+            }
+            if (x.size < 4) return null
+            val (at, step) = line(x, y)
+            if (abs(step / period - 1.0) > .06) return null
+            a = at; b = step
+        }
+        val tolerance = max(.03, .08 * b)
+        val places = HashSet<Long>(); var on = 0; var first = Long.MAX_VALUE; var last = Long.MIN_VALUE
+        for (t in beats) {
+            val k = Math.rint((t - a) / b).toLong()
+            first = min(first, k); last = max(last, k)
+            if (abs(t - a - k * b) < tolerance) { on++; places += k }
+        }
+        if (on == 0) return null
+        val precision = on.toDouble() / beats.size; val recall = places.size.toDouble() / (last - first + 1)
+        val regularity = 2 * precision * recall / (precision + recall) * min(1.0, beats.size / 12.0)
+        return Grid(a + b * ((first + last) / 2), b, regularity)
+    }
+
+    /** How far from its seed a grid looks for beats, turn after turn, in seconds (before a margin). */
+    private val REACH = doubleArrayOf(4.0, 8.0, 16.0, 99.0, 99.0, 99.0)
 
     /** Intercept and slope of the least-squares line y = a + b x. */
     private fun line(x: List<Double>, y: List<Double>): Pair<Double, Double> {
@@ -58,36 +121,42 @@ internal object BeatMapping {
     }
 
     /**
-     * The model may count beats at half or twice the tempo the signal analysis found (or one outside the
-     * range Ketmix mixes in): the grid is brought to the same octave, on a downbeat when beats are dropped.
+     * A grid outside the range Ketmix mixes in is brought into it, on a downbeat when beats are dropped. r12: inside it
+     * the network's own octave stands (the signal analysis, read at twice the tempo in 5 of 150 stretches, no longer moves it).
      */
-    internal fun fold(grid: Grid, downbeats: DoubleArray, base: SegmentAnalysis): Grid {
+    internal fun fold(grid: Grid, downbeats: DoubleArray): Grid {
         var period = grid.period
         var anchor = grid.anchor
-        val trusted = base.hasBeat && base.confidence >= .55f
-        fun bpm() = 60.0 / period
-        fun tooFast() = if (trusted) bpm() / base.bpm > 1.5 else bpm() > BeatAnalysis.MAX_BPM
-        fun tooSlow() = if (trusted) bpm() / base.bpm < .67 else bpm() < BeatAnalysis.MIN_BPM
-        var steps = 0
-        while (tooFast() && steps++ < 3) {
+        if (60.0 / period > BeatAnalysis.MAX_BPM) {
             period *= 2
-            downbeats.minByOrNull { abs(it - anchor) }?.let { anchor = it }
-        }
-        while (tooSlow() && steps++ < 3) period /= 2
+            downbeats.minByOrNull { abs(it - anchor) }?.let { d -> anchor = anchor + Math.rint((d - anchor) / grid.period) * grid.period }
+        } else if (60.0 / period < BeatAnalysis.MIN_BPM) period /= 2
         return Grid(anchor, period, grid.regularity)
     }
 
-    /** Beats from the grid's anchor to a first beat of a bar (0..3); -1 when bars are not four beats or are not steady. */
+    /**
+     * Beats from the grid's anchor to a first beat of a bar (0..3): where half of the downbeats or more fall; -1 when
+     * they do not (bars of three, or a network that does not say).
+     */
     internal fun barOffset(grid: Grid, downbeats: DoubleArray): Int {
-        if (downbeats.size < 2) return -1
-        val index = downbeats.map { ((it - grid.anchor) / grid.period).roundToInt() }
-        val steps = index.zipWithNext { a, b -> b - a }.sorted()
-        if (steps[steps.size / 2] != 4) return -1
         val votes = IntArray(4)
-        for (i in index) votes[((i % 4) + 4) % 4]++
+        for (d in downbeats) votes[Math.floorMod(Math.rint((d - grid.anchor) / grid.period).toLong(), 4L).toInt()]++
         val best = votes.indices.maxByOrNull { votes[it] } ?: return -1
-        return if (votes[best] >= .7 * index.size) best else -1
+        return if (votes[best] >= 2 && votes[best] * 2 >= downbeats.size) best else -1
     }
+
+    /**
+     * r12: the signal analysis when the network was not sure of a grid of its own, less trusted when the beats it did
+     * hear are not on it (or it heard hardly any): on the tuning songs the seven such grids were all wrong, and the
+     * three the network's beats agree with were right.
+     */
+    fun doubted(dsp: SegmentAnalysis, times: BeatPost.Times, originMs: Double, ending: Boolean?): SegmentAnalysis {
+        if (!dsp.hasBeat) return dsp
+        val heard = times.beats.within(zone(dsp, originMs, ending))
+        val on = heard.count { BeatAnalysis.nearestBeatError(dsp, originMs + it * 1000.0) < ON_GRID * dsp.beatMs }
+        return if (heard.size >= MIN_BEATS && on >= .45 * heard.size) dsp else dsp.copy(confidence = dsp.confidence * DOUBT)
+    }
+    private const val DOUBT = .7f
 
     /**
      * Ketmix's own bars, moved onto the model's beats: used when the model found its beats but no steady
@@ -107,6 +176,10 @@ internal object BeatMapping {
         val first = model.beatAtMs + model.barOffset * model.beatMs
         return first + ((dsp.phraseAtMs - first) / bar).roundToInt() * bar
     }
+
+    /** What Ketmix keeps of a stretch whose signal analysis is [dsp] once the network heard [times] in it. */
+    fun read(times: BeatPost.Times, dsp: SegmentAnalysis, originMs: Double, ending: Boolean?): SegmentAnalysis =
+        merge(dsp, segment(times, dsp, originMs, ending)).let { if (it.analyser == SegmentAnalysis.BEAT_TRIED) doubted(it, times, originMs, ending) else it }
 
     /** The reading to keep: the model's when it is sure of itself and does not contradict a sure signal analysis, otherwise [dsp]. */
     fun merge(dsp: SegmentAnalysis, model: SegmentAnalysis?): SegmentAnalysis {
