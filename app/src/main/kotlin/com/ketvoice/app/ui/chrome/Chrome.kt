@@ -73,6 +73,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
@@ -154,7 +155,7 @@ fun MiniPlayerPill(
                             androidx.compose.ui.semantics.CustomAccessibilityAction(com.ketvoice.app.data.AppText.t("Précédent")) { Player.previous(); true })
                     }
                     .clickable(noRipple, null) { onOpen() }
-                    .padding(start = 9.dp, end = 12.dp),
+                    .foldPadding(fold),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 // The cover comes alive as its Canvas when the title has one and motion is welcome.
@@ -224,7 +225,7 @@ fun MiniPlayerPill(
 
             // Ligne de progression animée (composant isolé du tic)
             MiniProgressLine(
-                start = if (compact) 47.dp else 64.dp,
+                start = if (compact) 45.dp else 64.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
@@ -474,6 +475,15 @@ private fun ChromeBody(width: Dp, fraction: () -> Float, stretch: () -> Float, c
             })
         }
     }
+}
+
+/** The pill's inner margins, tighter as it docks: the folded row is narrow and its title needs the room. Read while measuring only. */
+private fun Modifier.foldPadding(fold: () -> Float): Modifier = layout { measurable, constraints ->
+    val f = fold().coerceIn(0f, 1f)
+    val start = (9.dp - 2.dp * f).roundToPx()
+    val sides = start + (12.dp - 10.dp * f).roundToPx()
+    val placeable = measurable.measure(constraints.offset(horizontal = -sides))
+    layout((placeable.width + sides).coerceIn(constraints.minWidth, constraints.maxWidth), placeable.height) { placeable.placeRelative(start, 0) }
 }
 
 /** The mini-player's labels fade out while the pill moves, and the title comes back once it has docked (iOS 26). */
